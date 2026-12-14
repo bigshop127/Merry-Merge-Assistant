@@ -47,7 +47,8 @@ class VisionTest(unittest.TestCase):
     def test_screen_states(self):
         want = {"menu": "menu", "play_start": "playing", "play_mid": "playing", "play_full": "playing",
                 "play_end": "playing", "cooldown": "playing", "play_late": "playing",
-                "result_timeout": "result", "result_line": "result", "confirm": "confirm"}
+                "result_timeout": "result", "result_line": "result", "confirm": "confirm",
+                "no_energy": "no_energy", "endless_play": "playing"}
         for name, st in want.items():
             self.assertEqual(vision.screen_state(frame(name)), st, name)
         self.assertEqual(vision.screen_state(np.zeros((720, 1280, 3), np.uint8)), "unknown")
@@ -136,7 +137,8 @@ class FakeDevice:
         self.adb_failures = adb_failures
         self.energy = energy                             # 無限模式：每放一顆扣 1（None＝不限）
         self.taps = []
-        self.F = {n: frame(n) for n in ("menu", "play_start", "cooldown", "result_timeout", "confirm")}
+        self.energy_popup = False                        # True＝能量用完時像實機一樣跳「能量不足！」框
+        self.F = {n: frame(n) for n in ("menu", "play_start", "cooldown", "result_timeout", "confirm", "no_energy")}
 
     def screenshot(self):
         self.clock.t += 0.15
@@ -151,6 +153,8 @@ class FakeDevice:
             return self.F["result_timeout"]
         if self.state == "confirm":
             return self.F["confirm"]
+        if self.state == "no_energy":
+            return self.F["no_energy"]
         return np.zeros((720, 1280, 3), np.uint8)
 
     def tap(self, x, y):
@@ -165,6 +169,8 @@ class FakeDevice:
                 return                                   # 冷卻中、或新球剛出現 0.15 秒內點了沒用（實機觀察到的）
             if self.energy is not None:
                 if self.energy <= 0:
+                    if self.energy_popup:
+                        self.state = "no_energy"
                     return                               # 能量用完：點了沒反應
                 self.energy -= 1
             self.drops += 1
@@ -173,6 +179,8 @@ class FakeDevice:
                 self.state = "result"
         elif self.state == "result" and (x, y) == botmod.TAP_RESTART:
             self.state = "confirm"
+        elif self.state == "no_energy" and (x, y) == botmod.TAP_NO_ENERGY_OK:
+            self.state = "playing_closed"
         elif self.state == "confirm" and (x, y) == botmod.TAP_CONFIRM:
             self.state, self.drops = "playing", 0
         else:
@@ -248,6 +256,17 @@ class BotTest(unittest.TestCase):
         self.assertEqual(b.run(), "no_energy")
         self.assertEqual(dev.drops, 5)
         self.assertLessEqual(len([t for t in b.taps if t[0] == "drop"]), 5 + 12)
+
+    def test_energy_popup_is_closed_and_stops(self):
+        c = FakeClock()
+        dev = FakeDevice(c, drops_per_game=50, energy=4)
+        dev.energy_popup = True
+        b, logs = make_bot(dev, c)
+        self.assertEqual(b.run(), "no_energy")
+        self.assertEqual(dev.drops, 4)
+        self.assertEqual(dev.taps[-1], botmod.TAP_NO_ENERGY_OK)           # 按「確定」關掉提示框
+        self.assertEqual(b.records[0].end, "energy")
+        self.assertTrue(any("能量用完" in m for m in logs))
 
     def test_long_endless_game_is_not_cut(self):
         c = FakeClock()

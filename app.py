@@ -30,7 +30,7 @@ CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 LOG_PATH = os.path.join(APP_DIR, "app_log.txt")
 DEBUG_DIR = os.path.join(APP_DIR, "debug")
 RESULTS_DIR = os.path.join(APP_DIR, "results")
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 APP_NAME = "Stephen Curry Assistant"
 VK_F8 = 0x77
 PREVIEW_W = 303                 # 棋盤縮半
@@ -295,6 +295,7 @@ class App:
                 img = dev.screenshot()
                 st = vision.screen_state(img)
                 names = {"menu": tr("活動主畫面", "event screen"), "playing": tr("遊戲中", "in a game"),
+                         "no_energy": tr("能量不足提示", "out-of-energy message"),
                          "result": tr("結算畫面", "result screen"), "confirm": tr("重開確認框", "restart dialog"),
                          "unknown": tr("認不出的畫面（請進到趣味合合樂活動畫面）", "unknown screen (open the Fun Merge event screen)")}
                 self.log(tr(f"連線成功：{dev.serial}，畫面 {dev.dev_size[0]}×{dev.dev_size[1]}，目前是「{names[st]}」。",
@@ -404,7 +405,7 @@ class App:
                            "stopped": tr("已停止。", "Stopped."),
                            "unknown": tr("遇到認不出的畫面，已停手（截圖在 debug 資料夾）。", "Unknown screen – stopped (screenshot in debug)."),
                            "no_ball": tr("一直沒有新球，已停手。", "No new ball – stopped."),
-                           "no_energy": tr("點了沒反應（可能能量用完），已停手。", "Taps did nothing (probably out of energy) – stopped."),
+                           "no_energy": tr("能量用完了，已停手（遊戲每 4～5 分鐘才回 10 點＝一顆球）。", "Out of energy – stopped (the game gives back 10 energy, one ball, every 4–5 min)."),
                            "adb": tr("連不到模擬器，已停止。", "Lost the emulator – stopped."),
                            "error": tr("程式出錯，已停止（細節在 app_log.txt）。", "Error – stopped (see app_log.txt).")}.get(val, str(val))
                     self.v_state.set(msg)
@@ -418,6 +419,7 @@ class App:
     def show_status(self, st) -> None:
         import vision
         names = {"menu": tr("活動主畫面", "Event screen"), "playing": tr("遊戲中", "Playing"),
+                 "no_energy": tr("能量不足", "Out of energy"),
                  "result": tr("結算畫面", "Result screen"), "confirm": tr("重開確認", "Restart dialog"),
                  "unknown": tr("等待畫面…", "Waiting for screen…")}
         if self.worker:

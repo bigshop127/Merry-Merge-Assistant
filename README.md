@@ -2,13 +2,14 @@
 
 **中文** | [English](#english)
 
-「趣味合合樂」**挑戰模式**的自動遊玩輔助器（Windows＋BlueStacks 5）。
-它會看模擬器畫面、認出棋盤上的每一顆球和「下一個」，決定放在哪裡再點下去，玩完一局就停在結算畫面。
+「趣味合合樂」**無限模式**的自動遊玩輔助器（Windows＋BlueStacks 5）。
+它會看模擬器畫面、認出棋盤上的每一顆球和「下一個」，決定放在哪裡再點下去，能量用完（或這一局結束）就停。
 
 ![棋盤預覽：彩色圈＝認到的球，紅線＝這一手要放的位置，黃線＝警戒線](docs/preview.png)
 
 - **背景操控**：透過模擬器的 ADB 操作，不搶你的滑鼠；模擬器被別的視窗蓋住也照跑
-- **只玩挑戰模式**：只會點「挑戰模式」、棋盤、「再來一次」、「確定」這四種地方，**右邊的「無限模式」永遠不點**
+- **從右邊「無限模式」開始**：只會點「無限模式」、棋盤、「再來一次」、「確定」（含「能量不足」提示框的確定），**左邊的「挑戰模式」不點**
+- **無限模式每放一顆扣 10 能量**：能量用完遊戲會跳「能量不足！」，輔助器會按確定關掉提示框、停手（遊戲大約每 4～5 分鐘才回 10 點）
 - **預設玩 1 局就停**，可以設定連續玩幾局（1–99）
 - **F8 緊急停止**（不用切到輔助器視窗）
 - 中文／English 介面
@@ -44,10 +45,9 @@
 **多開**：面板上的「BlueStacks」下拉選單會列出每一個模擬器和它的 ADB 位址（「1」通常是 `127.0.0.1:5555`、「2」是 `127.0.0.1:5565`），選你玩遊戲的那一個。
 
 ## 使用方法
-1. 在模擬器裡進到「趣味合合樂」活動畫面（看得到左邊「挑戰模式」那一頁），或已經在挑戰模式遊戲中／結算畫面也可以。
+1. 在模擬器裡進到「趣味合合樂」活動畫面（看得到右邊「無限模式」那一頁），或已經在無限模式的棋盤裡也可以（會接著玩）。
 2. 設定「玩 __ 局後停止」（預設 1）。
-3. 按 **▶ 開始**。輔助器會自己點「挑戰模式」進遊戲、放球，5 分鐘時間到（或球疊到警戒線）就停在結算畫面。
-   在結算畫面按開始＝自動按「再來一次 → 確定」開新的一局。
+3. 按 **▶ 開始**。輔助器會自己點右邊「無限模式」進遊戲、放球，能量用完（跳「能量不足！」）就關掉提示框停手；球疊到警戒線而結束時停在結算畫面。
 4. 想中途停：按 **■ 停止** 或鍵盤 **F8**。
 
 面板會顯示目前／下一顆球、已放幾顆、最高合到哪一階、快碰到警戒線時的警告，還有棋盤預覽。
@@ -63,7 +63,8 @@
 ## 常見問題
 - **「連不到模擬器」**：BlueStacks 沒開、ADB 沒打開（見上面「授權 ADB」），或多開時選錯模擬器。
 - **按開始後一直「等待畫面」然後停手**：目前不在「趣味合合樂」的畫面。先在遊戲裡進到活動頁面。
-- **分數**：策略還在改進中（目前實測約 7000 分）。
+- **分數**：策略還在改進中（實測一管滿能量約 110 顆、5400 分左右）。
+- **停在「能量不足」**：正常，等能量回復再按開始就會接著玩。
 - **其他模擬器**：理論上只要有 ADB、解析度 16:9 就能用（ADB 位址自己填），但只測過 BlueStacks 5。
 
 開發與遊戲規律紀錄見 [DEVELOPMENT.md](DEVELOPMENT.md)。
@@ -73,11 +74,12 @@
 <a id="english"></a>
 # Stephen Curry Assistant (English)
 
-An auto-player for the **Challenge mode** of the “Fun Merge” (趣味合合樂) event, for Windows + BlueStacks 5.
-It reads the emulator screen, recognises every ball on the board and the “Next” ball, picks where to drop, taps, and stops on the result screen after one game.
+An auto-player for the **Endless mode** of the “Fun Merge” (趣味合合樂) event, for Windows + BlueStacks 5.
+It reads the emulator screen, recognises every ball on the board and the “Next” ball, picks where to drop, taps, and stops when the energy runs out (or the game ends).
 
 - **Runs in the background** through the emulator's ADB – your mouse stays free and the emulator can be covered
-- **Challenge mode only**: it only ever taps “Challenge”, the board, “Play again” and “OK”. **It never taps “Endless mode”.**
+- **Starts from “Endless mode” on the right**: it only ever taps “Endless”, the board, “Play again” and “OK” (including the OK on the out-of-energy message). **It never taps “Challenge”.**
+- **Each drop costs 10 energy in Endless mode**: when it runs out the game shows “能量不足！” (out of energy); the app taps OK to close it and stops (the game gives back 10 energy about every 4–5 minutes).
 - **Plays 1 game by default**; you can set 1–99 games in a row
 - **F8 = emergency stop** (works without switching to the app)
 - Chinese / English interface
@@ -113,9 +115,9 @@ No separate adb install is needed: the app uses BlueStacks' own `HD-Adb.exe`.
 **Several instances**: the “BlueStacks” drop-down lists every instance with its ADB address (“1” is usually `127.0.0.1:5555`, “2” is `127.0.0.1:5565`). Pick the one running the game.
 
 ## How to use
-1. In the emulator, open the Fun Merge event screen (the page with “Challenge” on the left). Being in a Challenge game or on its result screen is fine too.
+1. In the emulator, open the Fun Merge event screen (the page with “Endless” on the right). Being on an Endless board already is fine too (it carries on).
 2. Set “Play __ game(s), then stop” (default 1).
-3. Press **▶ Start**. It taps “Challenge”, plays, and stops on the result screen when the 5 minutes are up (or the balls reach the warning line). Starting on the result screen plays one new game (“Play again → OK”).
+3. Press **▶ Start**. It taps “Endless”, plays, and stops when the energy runs out (closing the message) or on the result screen if the balls reach the warning line.
 4. To stop early: **■ Stop** or **F8**.
 
 ## Files

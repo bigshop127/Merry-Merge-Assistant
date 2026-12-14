@@ -1,8 +1,10 @@
 """自動玩「趣味合合樂」無限模式（使用者 12/14 指定：正式使用一律從右邊「無限模式」開始）。
 
-只會點這 4 種地方（其他一律不點，左邊的「挑戰模式」也不點）：
-  活動主畫面右邊「無限模式」、棋盤（放球）、結算的「再來一次」、「是否要重開一局？」的「確定」。
-無限模式沒有計時，每放一顆扣 10 能量；能量用完時點棋盤沒反應 → 連續幾次沒反應就停手。
+只會點這幾種地方（其他一律不點，左邊的「挑戰模式」也不點）：
+  活動主畫面右邊「無限模式」、棋盤（放球）、結算的「再來一次」、「是否要重開一局？」的「確定」、
+  「能量不足！」的「確定」（只是關掉提示框）。
+無限模式沒有計時，每放一顆扣 10 能量；用完會跳「能量不足！」→ 關掉提示框、停手。
+萬一沒跳框但點了一直沒反應超過 5 秒，也當成能量用完停手。
 
 流程：
   活動主畫面 → 點無限模式 → 遊戲中：看目前／下一顆＋棋盤 → 決定 x → 點 → 等下一顆出來 → …
@@ -29,6 +31,7 @@ from i18n import tr
 TAP_ENDLESS = (767, 597)       # 活動主畫面右邊「無限模式」（正式使用的入口）
 TAP_RESTART = (420, 570)       # 結算「再來一次」
 TAP_CONFIRM = (778, 503)       # 「是否要重開一局？」→ 確定
+TAP_NO_ENERGY_OK = (640, 503)  # 無限模式「能量不足！」→ 確定（只是關掉提示框）
 DROP_Y = 300                   # 放球時點的高度（棋盤中間任何 y 都可以）
 
 AFTER_TAP_WAIT = 0.3           # 放球後至少等這麼久才再看頂端（實測點到的話 0.15 秒內球就離開頂端）
@@ -119,7 +122,7 @@ class Bot:
         return self._adb(self.dev.screenshot)
 
     def tap(self, x: float, y: float, what: str) -> None:
-        allowed = {TAP_ENDLESS, TAP_RESTART, TAP_CONFIRM}
+        allowed = {TAP_ENDLESS, TAP_RESTART, TAP_CONFIRM, TAP_NO_ENERGY_OK}
         if (x, y) not in allowed and not (y == DROP_Y and vision.BOARD[0] <= x <= vision.BOARD[2]):
             raise ValueError(f"refusing to tap {x},{y}")          # 白名單以外一律不點
         self.taps.append((what, int(x), int(y)))
@@ -199,6 +202,19 @@ class Bot:
                 want_restart = True
                 self.sleep(1.5)
                 continue
+
+            if st == "no_energy":
+                # 無限模式能量用完（每 4～5 分鐘才回 10 點＝一顆）：關掉提示框、這一局到此為止
+                if game is not None:
+                    game.end = "energy"
+                    self.status.games_done += 1
+                    self.log(tr(f"能量用完了：這一局放了 {game.moves} 顆，最高合到「{vision.tier_name(game.max_tier)}」。",
+                                f"Out of energy: {game.moves} drops this game, best ball: {vision.tier_name(game.max_tier, 'en')}."))
+                    game = None
+                self._save(self.results_dir, img, "no_energy")
+                self.tap(*TAP_NO_ENERGY_OK, "no_energy_ok")
+                self.sleep(1.0)
+                return "no_energy"
 
             if st == "confirm":
                 if self.status.games_done >= self.games:

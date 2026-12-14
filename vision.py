@@ -78,9 +78,11 @@ SCREEN_REGIONS: Dict[str, Tuple[int, int, int, int]] = {
     "play_next": (1080, 105, 1180, 135),     # 遊戲中右上「下一個」
     "result_title": (575, 135, 735, 180),    # 結算「挑戰成功」
     "confirm_text": (555, 318, 725, 350),    # 「是否要重開一局？」
+    "no_energy_text": (520, 318, 760, 350),  # 無限模式「當前能量不足，無法遊玩！」
     "end_timeout": (455, 245, 850, 285),     # 「計時結束，恭喜你完成本次挑戰！」
     "end_line": (455, 245, 850, 285),        # 「到達警戒線，遊戲結束！」
 }
+DIALOG_TOL = 12.0                  # 藍色對話框（同畫面 0、兩種框彼此 26）
 SCREEN_TOL = 25.0                  # 平均每像素差；實測同畫面 0–6（JPEG 放大後 17）、不同畫面 ≥ 35
 
 _templates: Dict[str, np.ndarray] = {}
@@ -100,9 +102,12 @@ def region_diff(img: np.ndarray, name: str) -> float:
 
 
 def screen_state(img: np.ndarray) -> str:
-    """'menu'（活動主畫面）／'playing'（遊戲中）／'result'（結算）／'confirm'（是否要重開一局）／'unknown'"""
-    if region_diff(img, "confirm_text") < SCREEN_TOL:
-        return "confirm"
+    """'menu'（活動主畫面）／'playing'（遊戲中）／'result'（結算）／'confirm'（是否要重開一局）／
+    'no_energy'（無限模式「能量不足」框）／'unknown'"""
+    # 兩種藍色對話框外框一樣、只差那行字（彼此差 26–27），所以用較嚴的門檻、取比較像的那個
+    ne, cf = region_diff(img, "no_energy_text"), region_diff(img, "confirm_text")
+    if min(ne, cf) < DIALOG_TOL:
+        return "no_energy" if ne <= cf else "confirm"
     if region_diff(img, "result_title") < SCREEN_TOL:
         return "result"
     if region_diff(img, "play_next") < SCREEN_TOL:
