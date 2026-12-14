@@ -126,7 +126,7 @@ class FakeClock:
 class FakeDevice:
     """假模擬器：照遊戲規則換畫面。放球後頂端空 1.25 秒才出下一顆；放滿 drops_per_game 顆就結算。"""
 
-    def __init__(self, clock, start="menu", drops_per_game=4, ignore_first_drop=False, adb_failures=0):
+    def __init__(self, clock, start="menu", drops_per_game=4, ignore_first_drop=False, adb_failures=0, energy=None):
         self.clock = clock
         self.state = start
         self.drops = 0
@@ -134,6 +134,7 @@ class FakeDevice:
         self.empty_until = -1.0
         self.ignore_first_drop = ignore_first_drop
         self.adb_failures = adb_failures
+        self.energy = energy                             # 無限模式：每放一顆扣 1（None＝不限）
         self.taps = []
         self.F = {n: frame(n) for n in ("menu", "play_start", "cooldown", "result_timeout", "confirm")}
 
@@ -154,7 +155,7 @@ class FakeDevice:
 
     def tap(self, x, y):
         self.taps.append((int(x), int(y)))
-        if self.state == "menu" and (x, y) == botmod.TAP_CHALLENGE:
+        if self.state == "menu" and (x, y) == botmod.TAP_ENDLESS:
             self.state, self.drops = "playing", 0
         elif self.state == "playing" and y == botmod.DROP_Y:
             if self.ignore_first_drop:
@@ -162,6 +163,10 @@ class FakeDevice:
                 return
             if self.clock.t < self.empty_until + 0.15:
                 return                                   # 冷卻中、或新球剛出現 0.15 秒內點了沒用（實機觀察到的）
+            if self.energy is not None:
+                if self.energy <= 0:
+                    return                               # 能量用完：點了沒反應
+                self.energy -= 1
             self.drops += 1
             self.empty_until = self.clock.t + 1.25
             if self.drops >= self.drops_per_game:
@@ -190,7 +195,7 @@ class BotTest(unittest.TestCase):
         b, _ = make_bot(dev, c)
         self.assertEqual(b.run(), "done")
         self.assertEqual(dev.state, "result")                       # 停在結算，沒按再來一次
-        self.assertEqual(dev.taps[0], botmod.TAP_CHALLENGE)
+        self.assertEqual(dev.taps[0], botmod.TAP_ENDLESS)                  # 正式入口＝右邊「無限模式」
         self.assertEqual(sum(1 for t in dev.taps if t[1] == botmod.DROP_Y), 4)
         self.assertNotIn(botmod.TAP_RESTART, dev.taps)
         self.assertEqual(b.records[0].end, "timeout")
@@ -236,6 +241,23 @@ class BotTest(unittest.TestCase):
         self.assertEqual(dev.drops, 2)
         self.assertTrue(any("沒點到" in m for m in logs))
 
+    def test_out_of_energy_stops(self):
+        c = FakeClock()
+        dev = FakeDevice(c, drops_per_game=50, energy=5)
+        b, _ = make_bot(dev, c)
+        self.assertEqual(b.run(), "no_energy")
+        self.assertEqual(dev.drops, 5)
+        self.assertLessEqual(len([t for t in b.taps if t[0] == "drop"]), 5 + botmod.MAX_IGNORED_TAPS)
+
+    def test_long_endless_game_is_not_cut(self):
+        c = FakeClock()
+        dev = FakeDevice(c, drops_per_game=400)                    # 無限模式沒計時，400 手（約 12 分鐘）也照玩
+        b, _ = make_bot(dev, c)
+        b.det.detect = lambda img, **k: []                          # 這項只測流程，不用真的認球（省時間）
+        self.assertEqual(b.run(), "done")
+        self.assertEqual(b.records[0].moves, 400)
+        self.assertGreater(c.t, 10 * 60)
+
     def test_adb_errors_are_retried(self):
         c = FakeClock()
         dev = FakeDevice(c, adb_failures=2)
@@ -265,7 +287,7 @@ class BotTest(unittest.TestCase):
         c = FakeClock()
         b, _ = make_bot(FakeDevice(c), c)
         with self.assertRaises(ValueError):
-            b.tap(767, 597, "endless")                               # 右邊「無限模式」
+            b.tap(283, 596, "challenge")                             # 左邊「挑戰模式」不點
         with self.assertRaises(ValueError):
             b.tap(1000, botmod.DROP_Y, "outside board")
 

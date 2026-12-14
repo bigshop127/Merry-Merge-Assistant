@@ -1,4 +1,4 @@
-"""Stephen Curry Assistant —— 「趣味合合樂」挑戰模式輔助器（背景操控 BlueStacks，不搶滑鼠）。
+"""Stephen Curry Assistant —— 「趣味合合樂」無限模式輔助器（背景操控 BlueStacks，不搶滑鼠）。
 
   ▶ 開始   在活動主畫面、遊戲中、結算畫面都可以按；預設玩 1 局就停
   ■ 停止   或按 F8（不用切到這個視窗）
@@ -207,7 +207,7 @@ class App:
     def retext(self) -> None:
         W = self.W
         self.root.title(f"{APP_NAME} v{VERSION}")
-        W["subtitle"].config(text=tr("趣味合合樂・挑戰模式輔助器", "Fun Merge – Challenge mode assistant"))
+        W["subtitle"].config(text=tr("趣味合合樂・無限模式輔助器", "Fun Merge – Endless mode assistant"))
         W["dev"].config(text=tr("模擬器", "Emulator"))
         W["inst_lbl"].config(text=tr("BlueStacks：", "BlueStacks:"))
         W["serial_lbl"].config(text=tr("ADB 位址：", "ADB address:"))
@@ -404,7 +404,7 @@ class App:
                            "stopped": tr("已停止。", "Stopped."),
                            "unknown": tr("遇到認不出的畫面，已停手（截圖在 debug 資料夾）。", "Unknown screen – stopped (screenshot in debug)."),
                            "no_ball": tr("一直沒有新球，已停手。", "No new ball – stopped."),
-                           "too_long": tr("一局太久沒結束，已停手。", "Game ran too long – stopped."),
+                           "no_energy": tr("點了沒反應（可能能量用完），已停手。", "Taps did nothing (probably out of energy) – stopped."),
                            "adb": tr("連不到模擬器，已停止。", "Lost the emulator – stopped."),
                            "error": tr("程式出錯，已停止（細節在 app_log.txt）。", "Error – stopped (see app_log.txt).")}.get(val, str(val))
                     self.v_state.set(msg)

@@ -1,10 +1,11 @@
-"""自動玩「趣味合合樂」挑戰模式。
+"""自動玩「趣味合合樂」無限模式（使用者 12/14 指定：正式使用一律從右邊「無限模式」開始）。
 
-只會點這 4 種地方（其他一律不點，右邊的「無限模式」絕對不碰）：
-  活動主畫面左邊「挑戰模式」、棋盤（放球）、結算的「再來一次」、「是否要重開一局？」的「確定」。
+只會點這 4 種地方（其他一律不點，左邊的「挑戰模式」也不點）：
+  活動主畫面右邊「無限模式」、棋盤（放球）、結算的「再來一次」、「是否要重開一局？」的「確定」。
+無限模式沒有計時，每放一顆扣 10 能量；能量用完時點棋盤沒反應 → 連續幾次沒反應就停手。
 
 流程：
-  活動主畫面 → 點挑戰模式 → 遊戲中：看目前／下一顆＋棋盤 → 決定 x → 點 → 等下一顆出來 → …
+  活動主畫面 → 點無限模式 → 遊戲中：看目前／下一顆＋棋盤 → 決定 x → 點 → 等下一顆出來 → …
   → 結算（時間到或到警戒線）→ 玩滿設定的局數就停在結算畫面；還沒滿就按「再來一次」→「確定」。
 放球後遊戲要約 1.25 秒才出下一顆；等待時順便先把棋盤認好，新球一出來就馬上點。
 """
@@ -25,7 +26,7 @@ from adb_io import AdbError
 from i18n import tr
 
 # 可以點的位置（1280×720）
-TAP_CHALLENGE = (283, 596)     # 活動主畫面「挑戰模式」
+TAP_ENDLESS = (767, 597)       # 活動主畫面右邊「無限模式」（正式使用的入口）
 TAP_RESTART = (420, 570)       # 結算「再來一次」
 TAP_CONFIRM = (778, 503)       # 「是否要重開一局？」→ 確定
 DROP_Y = 300                   # 放球時點的高度（棋盤中間任何 y 都可以）
@@ -35,9 +36,9 @@ SPAWN_SETTLE = 0.2             # 新球出現後要等這麼久才點：剛出�
 PREDETECT_AFTER = 0.8          # 放球後過這麼久就先認棋盤（等出球的空檔）
 PREDETECT_MAX_AGE = 0.9        # 先認好的棋盤超過這麼舊就重認
 TAP_IGNORED_AFTER = 0.5        # 放球後這麼久頂端的球都沒離開＝那一下沒點到，馬上重點
+MAX_IGNORED_TAPS = 3           # 連續這麼多次都沒點到＝能量用完（或被什麼擋住），停手
 NO_BALL_TIMEOUT = 15.0         # 遊戲中這麼久都沒有新球＝不對勁，停手
 UNKNOWN_TIMEOUT = 20.0         # 認不出的畫面持續這麼久就停手
-GAME_MAX_SECONDS = 7 * 60      # 一局 5 分鐘；超過 7 分鐘一定是哪裡錯了
 ADB_RETRIES = 5
 
 
@@ -117,7 +118,7 @@ class Bot:
         return self._adb(self.dev.screenshot)
 
     def tap(self, x: float, y: float, what: str) -> None:
-        allowed = {TAP_CHALLENGE, TAP_RESTART, TAP_CONFIRM}
+        allowed = {TAP_ENDLESS, TAP_RESTART, TAP_CONFIRM}
         if (x, y) not in allowed and not (y == DROP_Y and vision.BOARD[0] <= x <= vision.BOARD[2]):
             raise ValueError(f"refusing to tap {x},{y}")          # 白名單以外一律不點
         self.taps.append((what, int(x), int(y)))
@@ -141,7 +142,7 @@ class Bot:
 
     # ------------------------------------------------------------ 主迴圈
     def run(self) -> str:
-        """玩到設定的局數為止。回傳停下來的原因：done / stopped / unknown / no_ball / too_long / adb。"""
+        """玩到設定的局數為止。回傳停下來的原因：done / stopped / unknown / no_ball / no_energy / adb。"""
         try:
             return self._run()
         except StopRequested:
@@ -211,9 +212,9 @@ class Bot:
                     return "done"
                 if menu_taps >= 3:
                     self._save(self.debug_dir, img, "menu_stuck")
-                    self.log(tr("按了 3 次「挑戰模式」都沒進去，先停手。", "Tapped Challenge 3 times without getting in; stopping."))
+                    self.log(tr("按了 3 次「無限模式」都沒進去，先停手。", "Tapped Endless 3 times without getting in; stopping."))
                     return "unknown"
-                self.tap(*TAP_CHALLENGE, "challenge")
+                self.tap(*TAP_ENDLESS, "endless")
                 menu_taps += 1
                 self.sleep(2.5)
                 continue
@@ -235,16 +236,13 @@ class Bot:
         last_tap = -1e9
         seen_empty = True
         appeared_at: Optional[float] = None    # 這一顆新球第一次看到的時間
+        ignored = 0                             # 連續沒點到的次數
         pre: Optional[List[vision.Ball]] = None
         pre_t = 0.0
         waiting_since = self.now()
         while True:
             if self.stop.is_set():
                 raise StopRequested()
-            t = self.now()
-            if t - game.started > GAME_MAX_SECONDS:
-                self.log(tr("這一局超過 7 分鐘還沒結束，不對勁，先停手。", "This game has run over 7 minutes; stopping to be safe."))
-                return "too_long"
             img = self.grab()
             if vision.screen_state(img) != "playing":
                 return None
@@ -253,6 +251,7 @@ class Bot:
             if e > vision.SLOT_MAX_DIST:
                 seen_empty = True                         # 頂端空了＝剛放的球掉下去了，等新球
                 appeared_at = None
+                ignored = 0
                 if since_tap > PREDETECT_AFTER and pre is None:
                     pre, pre_t = self.det.detect(img), self.now()
                 if self.now() - waiting_since > NO_BALL_TIMEOUT:
@@ -265,6 +264,12 @@ class Bot:
                 if since_tap < TAP_IGNORED_AFTER:
                     self.sleep(0.05)
                     continue
+                ignored += 1
+                if ignored >= MAX_IGNORED_TAPS:
+                    self._save(self.debug_dir, img, "no_energy")
+                    self.log(tr(f"連續 {ignored} 次點了都沒反應，可能是能量用完了，先停手。",
+                                f"{ignored} taps in a row did nothing – probably out of energy. Stopping."))
+                    return "no_energy"
                 self.log(tr("剛才那一下沒點到，重點一次。", "That tap didn't land; tapping again."))
             else:
                 if appeared_at is None:
