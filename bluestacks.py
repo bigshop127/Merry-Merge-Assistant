@@ -158,7 +158,11 @@ def launch(instance_key: str) -> bool:
 def enable_adb(instance_key: Optional[str], log: Callable[[str], None] = print,
                path: str = CONF_PATH) -> bool:
     """一鍵打開 ADB：關 BlueStacks → 改設定（有備份）→ 重開原本那個模擬器。回傳是否成功。"""
-    from i18n import tr
+    try:
+        from i18n import tr
+    except ImportError:                    # 沒有中英切換的專案（寶石排序）只用中文
+        def tr(zh: str, en: str) -> str:
+            return zh
     if adb_enabled(path):
         log(tr("ADB 本來就是開的。", "ADB is already on."))
         return True

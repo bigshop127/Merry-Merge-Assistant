@@ -247,7 +247,7 @@ class BotTest(unittest.TestCase):
         b, _ = make_bot(dev, c)
         self.assertEqual(b.run(), "no_energy")
         self.assertEqual(dev.drops, 5)
-        self.assertLessEqual(len([t for t in b.taps if t[0] == "drop"]), 5 + botmod.MAX_IGNORED_TAPS)
+        self.assertLessEqual(len([t for t in b.taps if t[0] == "drop"]), 5 + 12)
 
     def test_long_endless_game_is_not_cut(self):
         c = FakeClock()
@@ -257,6 +257,27 @@ class BotTest(unittest.TestCase):
         self.assertEqual(b.run(), "done")
         self.assertEqual(b.records[0].moves, 400)
         self.assertGreater(c.t, 10 * 60)
+
+    def test_input_locked_briefly_does_not_stop(self):
+        # 實機：合成動畫時遊戲鎖輸入約 1 秒，常常連續 2–3 次沒點到，不能當成能量用完
+        c = FakeClock()
+        dev = FakeDevice(c, drops_per_game=6)
+        orig_tap = dev.tap
+        state = {"locked_until": -1.0, "n": 0}
+
+        def tap(x, y):
+            if y == botmod.DROP_Y and dev.state == "playing":
+                state["n"] += 1
+                if state["n"] == 3:
+                    state["locked_until"] = c.t + 2.5
+                if c.t < state["locked_until"]:
+                    dev.taps.append((int(x), int(y)))
+                    return
+            orig_tap(x, y)
+        dev.tap = tap
+        b, _ = make_bot(dev, c)
+        self.assertEqual(b.run(), "done")
+        self.assertEqual(dev.drops, 6)
 
     def test_adb_errors_are_retried(self):
         c = FakeClock()
