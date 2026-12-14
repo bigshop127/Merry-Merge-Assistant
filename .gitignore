@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.tmp
+config.json
+app_log.txt
+results/
+debug/
+dist/
+build/

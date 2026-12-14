@@ -1,0 +1,340 @@
+"""離線測試：不連模擬器、不點任何東西。用 tests/frames 裡的真實截圖（排行榜等其他區域已塗黑）。
+
+執行：python -m unittest discover -s tests -v
+"""
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+
+import bluestacks  # noqa: E402
+import bot as botmod  # noqa: E402
+import strategy  # noqa: E402
+import vision  # noqa: E402
+from adb_io import AdbError  # noqa: E402
+
+
+class _NoSubprocess:
+    """保險：測試中 bluestacks 模組絕對不能真的執行 taskkill／開模擬器。"""
+    TimeoutExpired = Exception
+
+    def run(self, *a, **k):
+        raise AssertionError(f"test tried to run {a}")
+
+    Popen = run
+
+
+bluestacks.subprocess = _NoSubprocess()
+
+
+def frame(name: str) -> np.ndarray:
+    return np.asarray(Image.open(os.path.join(HERE, "frames", name + ".png")).convert("RGB"))
+
+
+class VisionTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.det = vision.BallDetector()
+
+    def test_screen_states(self):
+        want = {"menu": "menu", "play_start": "playing", "play_mid": "playing", "play_full": "playing",
+                "play_end": "playing", "cooldown": "playing", "play_late": "playing",
+                "result_timeout": "result", "result_line": "result", "confirm": "confirm"}
+        for name, st in want.items():
+            self.assertEqual(vision.screen_state(frame(name)), st, name)
+        self.assertEqual(vision.screen_state(np.zeros((720, 1280, 3), np.uint8)), "unknown")
+
+    def test_end_reason(self):
+        self.assertEqual(vision.end_reason(frame("result_timeout")), "timeout")
+        self.assertEqual(vision.end_reason(frame("result_line")), "line")
+
+    def test_current_and_next(self):
+        self.assertEqual(self.det.current(frame("play_start"))[0], 1)       # 襪子
+        self.assertEqual(self.det.next_ball(frame("play_start"))[0], 0)     # 帽子
+        self.assertEqual(self.det.current(frame("play_full"))[0], 0)
+        self.assertEqual(self.det.next_ball(frame("play_full"))[0], 2)
+        self.assertEqual(self.det.current(frame("play_late"))[0], 3)        # 拐杖糖
+        # 出球冷卻中：頂端沒有球
+        self.assertGreater(self.det.current(frame("cooldown"))[1], vision.SLOT_MAX_DIST)
+
+    def test_board_mid(self):
+        # 2026-12-14 人工核對過的盤面：23 顆，每一顆都對
+        tiers = sorted(b.tier for b in self.det.detect(frame("play_mid")))
+        self.assertEqual(tiers, [0] * 4 + [1] * 4 + [2] * 7 + [3] * 3 + [4] * 4 + [5])
+
+    def test_board_late_high_tiers(self):
+        tiers = sorted(b.tier for b in self.det.detect(frame("play_late")))
+        for t in (6, 7, 8):                                                 # 花圈、雪花餅乾、薑餅人
+            self.assertIn(t, tiers)
+
+    def test_detect_is_fast_enough(self):
+        import time
+        img = frame("play_full")
+        self.det.detect(img)
+        t = time.perf_counter()
+        self.det.detect(img)
+        self.assertLess(time.perf_counter() - t, 1.0)
+
+
+class StrategyTest(unittest.TestCase):
+    def B(self, t, x, y):
+        return vision.Ball(t, x, y, vision.RADIUS[t], 0.0)
+
+    def test_drops_onto_same_tier(self):
+        balls = [self.B(2, 450, vision.FLOOR - 50), self.B(0, 800, vision.FLOOR - 37)]
+        x, _ = strategy.choose(2, None, balls)
+        y, hit = strategy.land(x, vision.RADIUS[2], strategy._bodies(balls))
+        self.assertIn(2, [h[0] for h in hit])                       # 落點會碰到那顆鈴鐺
+
+    def test_stays_inside_board(self):
+        for t in range(vision.DROPPABLE):
+            x, _ = strategy.choose(t, 0, [])
+            self.assertGreaterEqual(x, vision.BOARD[0] + vision.RADIUS[t])
+            self.assertLessEqual(x, vision.BOARD[2] - vision.RADIUS[t])
+
+    def test_avoids_warning_line(self):
+        # 左半邊堆到快頂，右半邊空的：不要再往左邊放
+        tall = [self.B(4, 400, y) for y in range(620, 180, -126)]
+        x, _ = strategy.choose(1, None, tall)
+        self.assertGreater(x, 520)
+
+    def test_land_on_floor(self):
+        y, hit = strategy.land(600, 37, [])
+        self.assertEqual(y, vision.FLOOR - 37)
+        self.assertEqual(hit, [])
+
+
+class FakeClock:
+    def __init__(self):
+        self.t = 0.0
+
+    def now(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += s
+
+
+class FakeDevice:
+    """假模擬器：照遊戲規則換畫面。放球後頂端空 1.25 秒才出下一顆；放滿 drops_per_game 顆就結算。"""
+
+    def __init__(self, clock, start="menu", drops_per_game=4, ignore_first_drop=False, adb_failures=0):
+        self.clock = clock
+        self.state = start
+        self.drops = 0
+        self.drops_per_game = drops_per_game
+        self.empty_until = -1.0
+        self.ignore_first_drop = ignore_first_drop
+        self.adb_failures = adb_failures
+        self.taps = []
+        self.F = {n: frame(n) for n in ("menu", "play_start", "cooldown", "result_timeout", "confirm")}
+
+    def screenshot(self):
+        self.clock.t += 0.15
+        if self.adb_failures > 0:
+            self.adb_failures -= 1
+            raise AdbError("device offline")
+        if self.state == "menu":
+            return self.F["menu"]
+        if self.state == "playing":
+            return self.F["cooldown"] if self.clock.t < self.empty_until else self.F["play_start"]
+        if self.state == "result":
+            return self.F["result_timeout"]
+        if self.state == "confirm":
+            return self.F["confirm"]
+        return np.zeros((720, 1280, 3), np.uint8)
+
+    def tap(self, x, y):
+        self.taps.append((int(x), int(y)))
+        if self.state == "menu" and (x, y) == botmod.TAP_CHALLENGE:
+            self.state, self.drops = "playing", 0
+        elif self.state == "playing" and y == botmod.DROP_Y:
+            if self.ignore_first_drop:
+                self.ignore_first_drop = False
+                return
+            if self.clock.t < self.empty_until + 0.15:
+                return                                   # 冷卻中、或新球剛出現 0.15 秒內點了沒用（實機觀察到的）
+            self.drops += 1
+            self.empty_until = self.clock.t + 1.25
+            if self.drops >= self.drops_per_game:
+                self.state = "result"
+        elif self.state == "result" and (x, y) == botmod.TAP_RESTART:
+            self.state = "confirm"
+        elif self.state == "confirm" and (x, y) == botmod.TAP_CONFIRM:
+            self.state, self.drops = "playing", 0
+        else:
+            raise AssertionError(f"unexpected tap {x},{y} on {self.state}")
+
+    def forget(self):
+        pass
+
+
+def make_bot(dev, clock, games=1):
+    logs = []
+    b = botmod.Bot(dev, games=games, log=logs.append, sleep=clock.sleep, now=clock.now)
+    return b, logs
+
+
+class BotTest(unittest.TestCase):
+    def test_one_game_from_menu_stops_on_result(self):
+        c = FakeClock()
+        dev = FakeDevice(c)
+        b, _ = make_bot(dev, c)
+        self.assertEqual(b.run(), "done")
+        self.assertEqual(dev.state, "result")                       # 停在結算，沒按再來一次
+        self.assertEqual(dev.taps[0], botmod.TAP_CHALLENGE)
+        self.assertEqual(sum(1 for t in dev.taps if t[1] == botmod.DROP_Y), 4)
+        self.assertNotIn(botmod.TAP_RESTART, dev.taps)
+        self.assertEqual(b.records[0].end, "timeout")
+        self.assertEqual(b.records[0].moves, 4)
+
+    def test_never_taps_while_ball_not_ready(self):
+        c = FakeClock()
+        dev = FakeDevice(c, drops_per_game=6)
+        b, _ = make_bot(dev, c)
+        b.run()
+        drops = [t for t in b.taps if t[0] == "drop"]
+        self.assertEqual(len(drops), 6)                              # 冷卻中、新球剛出現時都沒有白點
+
+    def test_two_games_restart(self):
+        c = FakeClock()
+        dev = FakeDevice(c)
+        b, _ = make_bot(dev, c, games=2)
+        self.assertEqual(b.run(), "done")
+        self.assertEqual(len(b.records), 2)
+        self.assertEqual(dev.taps.count(botmod.TAP_RESTART), 1)
+        self.assertEqual(dev.taps.count(botmod.TAP_CONFIRM), 1)
+
+    def test_start_on_result_screen_plays_one_new_game(self):
+        c = FakeClock()
+        dev = FakeDevice(c, start="result")
+        b, _ = make_bot(dev, c)
+        self.assertEqual(b.run(), "done")
+        self.assertEqual(len(b.records), 1)
+        self.assertEqual(dev.state, "result")
+
+    def test_unknown_screen_stops_without_tapping(self):
+        c = FakeClock()
+        dev = FakeDevice(c, start="blank")
+        b, _ = make_bot(dev, c)
+        self.assertEqual(b.run(), "unknown")
+        self.assertEqual(dev.taps, [])
+
+    def test_ignored_tap_is_retried(self):
+        c = FakeClock()
+        dev = FakeDevice(c, start="playing", drops_per_game=2, ignore_first_drop=True)
+        b, logs = make_bot(dev, c)
+        self.assertEqual(b.run(), "done")
+        self.assertEqual(dev.drops, 2)
+        self.assertTrue(any("沒點到" in m for m in logs))
+
+    def test_adb_errors_are_retried(self):
+        c = FakeClock()
+        dev = FakeDevice(c, adb_failures=2)
+        b, _ = make_bot(dev, c)
+        self.assertEqual(b.run(), "done")
+
+    def test_adb_gives_up(self):
+        c = FakeClock()
+        dev = FakeDevice(c, adb_failures=99)
+        b, _ = make_bot(dev, c)
+        self.assertEqual(b.run(), "adb")
+
+    def test_stop_event(self):
+        c = FakeClock()
+        dev = FakeDevice(c, drops_per_game=50)
+        b, _ = make_bot(dev, c)
+        orig = c.sleep
+
+        def sleep(s):
+            orig(s)
+            if c.t > 5:
+                b.stop.set()
+        b._sleep = sleep
+        self.assertEqual(b.run(), "stopped")
+
+    def test_tap_whitelist(self):
+        c = FakeClock()
+        b, _ = make_bot(FakeDevice(c), c)
+        with self.assertRaises(ValueError):
+            b.tap(767, 597, "endless")                               # 右邊「無限模式」
+        with self.assertRaises(ValueError):
+            b.tap(1000, botmod.DROP_Y, "outside board")
+
+
+class BlueStacksConfTest(unittest.TestCase):
+    SAMPLE = ('bst.enable_adb_access="0"\r\nbst.enable_adb_remote_access="0"\r\n'
+              'bst.instance.Pie64.adb_port="5555"\r\nbst.instance.Pie64.display_name="1"\r\n'
+              'bst.instance.Pie64.status.adb_port="5555"\r\n'
+              'bst.instance.Pie64_1.adb_port="5565"\r\nbst.instance.Pie64_1.display_name="2"\r\n'
+              'bst.instance.Pie64_1.custom_name="中文名字"\r\n')
+
+    def _conf(self, text):
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "bluestacks.conf")
+        with open(p, "wb") as f:
+            f.write(text.encode("utf-8"))
+        return p
+
+    def test_instances(self):
+        p = self._conf(self.SAMPLE)
+        got = [(i.key, i.name, i.port) for i in bluestacks.instances(p)]
+        self.assertEqual(got, [("Pie64", "1", 5555), ("Pie64_1", "2", 5565)])
+
+    def test_enable_changes_only_that_line(self):
+        p = self._conf(self.SAMPLE)
+        self.assertFalse(bluestacks.adb_enabled(p))
+        backup = bluestacks.write_adb_enabled(p, now=0)
+        self.assertTrue(bluestacks.adb_enabled(p))
+        with open(p, "rb") as f:
+            new = f.read()
+        with open(backup, "rb") as f:
+            old = f.read()
+        self.assertEqual(old, self.SAMPLE.encode("utf-8"))
+        self.assertEqual(new, old.replace(b'bst.enable_adb_access="0"', b'bst.enable_adb_access="1"'))
+        self.assertIn(b'bst.enable_adb_remote_access="0"', new)
+
+    def test_enable_when_key_missing(self):
+        p = self._conf('bst.instance.Pie64.adb_port="5555"\n')
+        bluestacks.write_adb_enabled(p, now=0)
+        self.assertTrue(bluestacks.adb_enabled(p))
+
+    def test_missing_conf(self):
+        self.assertIsNone(bluestacks.adb_enabled(os.path.join(tempfile.mkdtemp(), "nope.conf")))
+
+    def test_enable_flow_closes_then_relaunches(self):
+        p = self._conf(self.SAMPLE)
+        calls = []
+        orig = (bluestacks.running, bluestacks.close_bluestacks, bluestacks.launch)
+        try:
+            bluestacks.running = lambda *a, **k: True
+            bluestacks.close_bluestacks = lambda *a, **k: calls.append("close") or True
+            bluestacks.launch = lambda key: calls.append(("launch", key)) or True
+            self.assertTrue(bluestacks.enable_adb("Pie64", log=lambda m: None, path=p))
+        finally:
+            bluestacks.running, bluestacks.close_bluestacks, bluestacks.launch = orig
+        self.assertEqual(calls, ["close", ("launch", "Pie64")])
+        self.assertTrue(bluestacks.adb_enabled(p))
+
+    def test_enable_flow_aborts_if_close_fails(self):
+        p = self._conf(self.SAMPLE)
+        orig = (bluestacks.running, bluestacks.close_bluestacks)
+        try:
+            bluestacks.running = lambda *a, **k: True
+            bluestacks.close_bluestacks = lambda *a, **k: False
+            self.assertFalse(bluestacks.enable_adb("Pie64", log=lambda m: None, path=p))
+        finally:
+            bluestacks.running, bluestacks.close_bluestacks = orig
+        self.assertFalse(bluestacks.adb_enabled(p))                  # 沒關掉就不改設定
+
+
+if __name__ == "__main__":
+    unittest.main()

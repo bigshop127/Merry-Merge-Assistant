@@ -1,0 +1,134 @@
+# Stephen Curry Assistant
+
+**中文** | [English](#english)
+
+「趣味合合樂」**挑戰模式**的自動遊玩輔助器（Windows＋BlueStacks 5）。
+它會看模擬器畫面、認出棋盤上的每一顆球和「下一個」，決定放在哪裡再點下去，玩完一局就停在結算畫面。
+
+![棋盤預覽：彩色圈＝認到的球，紅線＝這一手要放的位置，黃線＝警戒線](docs/preview.png)
+
+- **背景操控**：透過模擬器的 ADB 操作，不搶你的滑鼠；模擬器被別的視窗蓋住也照跑
+- **只玩挑戰模式**：只會點「挑戰模式」、棋盤、「再來一次」、「確定」這四種地方，**右邊的「無限模式」永遠不點**
+- **預設玩 1 局就停**，可以設定連續玩幾局（1–99）
+- **F8 緊急停止**（不用切到輔助器視窗）
+- 中文／English 介面
+
+## 需要什麼
+- Windows 10／11
+- [BlueStacks 5](https://www.bluestacks.com/)，遊戲解析度建議 1280×720（其他 16:9 會自動換算，但沒測過）
+- [Python 3.9 以上](https://www.python.org/downloads/)（安裝時勾選 **Add Python to PATH**）
+
+## 安裝
+1. 在這個頁面按綠色的 **Code → Download ZIP**，解壓縮到任何資料夾（或 `git clone`）。
+2. 對 `tools\launch.ps1` 按右鍵 → **用 PowerShell 執行**。第一次會自動安裝需要的套件（numpy、pillow）。
+   - 想放桌面捷徑：建立捷徑，目標填 `powershell -ExecutionPolicy Bypass -WindowStyle Hidden -File "<解壓縮的資料夾>\tools\launch.ps1"`。
+   - 也可以直接在資料夾裡執行 `python app.py`。
+
+## 授權 ADB（第一次要做一次）
+輔助器是透過 **ADB（Android 偵錯橋）** 看畫面和點擊的，BlueStacks 預設是關的。兩種方法擇一：
+
+### 方法 A：讓輔助器幫你開（最簡單）
+1. 開啟輔助器，面板上「BlueStacks 的 ADB」如果顯示「關閉中」，按 **「開啟 ADB」**。
+2. 如果 BlueStacks 開著，會先問你要不要關掉——**模擬器裡正在玩的東西會被關掉**，確定後輔助器會：
+   關閉 BlueStacks → 把設定檔 `C:\ProgramData\BlueStacks_nxt\bluestacks.conf` 裡的 `bst.enable_adb_access` 改成 `"1"`（改之前自動備份成 `bluestacks.conf.bak-時間`）→ 重新開啟你選的那個模擬器。
+3. 模擬器開好後按 **「測試連線」**，看到「連線成功」就完成了。
+
+> 只改那一行，其他設定都不動。想還原就把備份檔改回 `bluestacks.conf`（BlueStacks 要先關掉）。
+
+### 方法 B：自己在 BlueStacks 裡開
+1. 打開 BlueStacks 右側的 **⚙ 設定**。
+2. 左邊選 **「進階」**，打開 **「Android 偵錯橋（ADB）」**，下面會顯示位址，例如 `127.0.0.1:5555`。
+3. 回到輔助器按 **「測試連線」**。
+
+不用另外安裝 adb：輔助器會自動使用 BlueStacks 附的 `HD-Adb.exe`。
+**多開**：面板上的「BlueStacks」下拉選單會列出每一個模擬器和它的 ADB 位址（「1」通常是 `127.0.0.1:5555`、「2」是 `127.0.0.1:5565`），選你玩遊戲的那一個。
+
+## 使用方法
+1. 在模擬器裡進到「趣味合合樂」活動畫面（看得到左邊「挑戰模式」那一頁），或已經在挑戰模式遊戲中／結算畫面也可以。
+2. 設定「玩 __ 局後停止」（預設 1）。
+3. 按 **▶ 開始**。輔助器會自己點「挑戰模式」進遊戲、放球，5 分鐘時間到（或球疊到警戒線）就停在結算畫面。
+   在結算畫面按開始＝自動按「再來一次 → 確定」開新的一局。
+4. 想中途停：按 **■ 停止** 或鍵盤 **F8**。
+
+面板會顯示目前／下一顆球、已放幾顆、最高合到哪一階、快碰到警戒線時的警告，還有棋盤預覽。
+
+## 檔案
+| 檔案／資料夾 | 內容 |
+|---|---|
+| `config.json` | 你的設定（ADB 位址、局數、語言） |
+| `app_log.txt` | 執行記錄 |
+| `results\` | 每一局的結算截圖 |
+| `debug\` | 輔助器停手時的畫面（回報問題時附上） |
+
+## 常見問題
+- **「連不到模擬器」**：BlueStacks 沒開、ADB 沒打開（見上面「授權 ADB」），或多開時選錯模擬器。
+- **按開始後一直「等待畫面」然後停手**：目前不在「趣味合合樂」的畫面。先在遊戲裡進到活動頁面。
+- **分數**：策略還在改進中（目前實測約 7000 分）。
+- **其他模擬器**：理論上只要有 ADB、解析度 16:9 就能用（ADB 位址自己填），但只測過 BlueStacks 5。
+
+開發與遊戲規律紀錄見 [DEVELOPMENT.md](DEVELOPMENT.md)。
+
+---
+
+<a id="english"></a>
+# Stephen Curry Assistant (English)
+
+An auto-player for the **Challenge mode** of the “Fun Merge” (趣味合合樂) event, for Windows + BlueStacks 5.
+It reads the emulator screen, recognises every ball on the board and the “Next” ball, picks where to drop, taps, and stops on the result screen after one game.
+
+- **Runs in the background** through the emulator's ADB – your mouse stays free and the emulator can be covered
+- **Challenge mode only**: it only ever taps “Challenge”, the board, “Play again” and “OK”. **It never taps “Endless mode”.**
+- **Plays 1 game by default**; you can set 1–99 games in a row
+- **F8 = emergency stop** (works without switching to the app)
+- Chinese / English interface
+
+## Requirements
+- Windows 10/11
+- [BlueStacks 5](https://www.bluestacks.com/), game resolution 1280×720 recommended (other 16:9 sizes are scaled but untested)
+- [Python 3.9+](https://www.python.org/downloads/) (tick **Add Python to PATH** when installing)
+
+## Install
+1. Click **Code → Download ZIP** on this page and unzip anywhere (or `git clone`).
+2. Right-click `tools\launch.ps1` → **Run with PowerShell**. The first run installs numpy and pillow.
+   - Desktop shortcut target: `powershell -ExecutionPolicy Bypass -WindowStyle Hidden -File "<folder>\tools\launch.ps1"`.
+   - Or run `python app.py` in the folder.
+
+## Allow ADB (once)
+The app sees and taps through **ADB (Android Debug Bridge)**, which BlueStacks turns off by default. Pick one:
+
+### Option A: let the app turn it on
+1. If the panel says “BlueStacks ADB: off”, press **“Turn on ADB”**.
+2. If BlueStacks is running it asks first – **whatever is running in the emulator will be closed**. Then it
+   closes BlueStacks → sets `bst.enable_adb_access` to `"1"` in `C:\ProgramData\BlueStacks_nxt\bluestacks.conf` (backed up first as `bluestacks.conf.bak-<time>`) → starts the selected instance again.
+3. When the emulator is up, press **“Test connection”**.
+
+> Only that one line changes. To undo, close BlueStacks and rename the backup back to `bluestacks.conf`.
+
+### Option B: turn it on in BlueStacks
+1. Open BlueStacks **⚙ Settings**.
+2. Choose **Advanced** and turn on **Android Debug Bridge (ADB)**. It shows an address such as `127.0.0.1:5555`.
+3. Press **“Test connection”** in the app.
+
+No separate adb install is needed: the app uses BlueStacks' own `HD-Adb.exe`.
+**Several instances**: the “BlueStacks” drop-down lists every instance with its ADB address (“1” is usually `127.0.0.1:5555`, “2” is `127.0.0.1:5565`). Pick the one running the game.
+
+## How to use
+1. In the emulator, open the Fun Merge event screen (the page with “Challenge” on the left). Being in a Challenge game or on its result screen is fine too.
+2. Set “Play __ game(s), then stop” (default 1).
+3. Press **▶ Start**. It taps “Challenge”, plays, and stops on the result screen when the 5 minutes are up (or the balls reach the warning line). Starting on the result screen plays one new game (“Play again → OK”).
+4. To stop early: **■ Stop** or **F8**.
+
+## Files
+| File / folder | What |
+|---|---|
+| `config.json` | Your settings |
+| `app_log.txt` | Log |
+| `results\` | Result screenshot of every game |
+| `debug\` | Screen at the moment the app stopped by itself (attach when reporting a problem) |
+
+## Troubleshooting
+- **“Can't reach the emulator”**: BlueStacks isn't running, ADB is off (see “Allow ADB”), or the wrong instance is selected.
+- **Keeps “waiting for screen” and stops**: you're not on the Fun Merge screens. Open the event page in the game first.
+- **Other emulators**: anything with ADB and a 16:9 screen should work in theory (type the ADB address), but only BlueStacks 5 has been tested.
+
+Developer notes and game rules: [DEVELOPMENT.md](DEVELOPMENT.md) (Chinese).

@@ -1,0 +1,296 @@
+"""自動玩「趣味合合樂」挑戰模式。
+
+只會點這 4 種地方（其他一律不點，右邊的「無限模式」絕對不碰）：
+  活動主畫面左邊「挑戰模式」、棋盤（放球）、結算的「再來一次」、「是否要重開一局？」的「確定」。
+
+流程：
+  活動主畫面 → 點挑戰模式 → 遊戲中：看目前／下一顆＋棋盤 → 決定 x → 點 → 等下一顆出來 → …
+  → 結算（時間到或到警戒線）→ 玩滿設定的局數就停在結算畫面；還沒滿就按「再來一次」→「確定」。
+放球後遊戲要約 1.25 秒才出下一顆；等待時順便先把棋盤認好，新球一出來就馬上點。
+"""
+from __future__ import annotations
+
+import os
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Callable, List, Optional
+
+import numpy as np
+from PIL import Image
+
+import strategy
+import vision
+from adb_io import AdbError
+from i18n import tr
+
+# 可以點的位置（1280×720）
+TAP_CHALLENGE = (283, 596)     # 活動主畫面「挑戰模式」
+TAP_RESTART = (420, 570)       # 結算「再來一次」
+TAP_CONFIRM = (778, 503)       # 「是否要重開一局？」→ 確定
+DROP_Y = 300                   # 放球時點的高度（棋盤中間任何 y 都可以）
+
+AFTER_TAP_WAIT = 0.3           # 放球後至少等這麼久才再看頂端（實測點到的話 0.15 秒內球就離開頂端）
+SPAWN_SETTLE = 0.2             # 新球出現後要等這麼久才點：剛出現就點會被遊戲忽略（12/14 實測 30 手有 2 手）
+PREDETECT_AFTER = 0.8          # 放球後過這麼久就先認棋盤（等出球的空檔）
+PREDETECT_MAX_AGE = 0.9        # 先認好的棋盤超過這麼舊就重認
+TAP_IGNORED_AFTER = 0.5        # 放球後這麼久頂端的球都沒離開＝那一下沒點到，馬上重點
+NO_BALL_TIMEOUT = 15.0         # 遊戲中這麼久都沒有新球＝不對勁，停手
+UNKNOWN_TIMEOUT = 20.0         # 認不出的畫面持續這麼久就停手
+GAME_MAX_SECONDS = 7 * 60      # 一局 5 分鐘；超過 7 分鐘一定是哪裡錯了
+ADB_RETRIES = 5
+
+
+@dataclass
+class GameRecord:
+    started: float
+    moves: int = 0
+    max_tier: int = -1
+    end: str = ""              # timeout / line / ?
+
+
+@dataclass
+class Status:
+    state: str = "idle"
+    games_done: int = 0
+    games_total: int = 1
+    moves: int = 0
+    cur: int = -1
+    nxt: int = -1
+    x: Optional[int] = None
+    max_tier: int = -1
+    top: float = float(vision.FLOOR)
+    elapsed: float = 0.0
+    balls: List[vision.Ball] = field(default_factory=list)
+    frame: Optional[np.ndarray] = None
+
+
+class StopRequested(Exception):
+    pass
+
+
+class Bot:
+    def __init__(self, dev, games: int = 1, log: Callable[[str], None] = print,
+                 on_status: Optional[Callable[[Status], None]] = None,
+                 stop: Optional[threading.Event] = None, sleep: Callable[[float], None] = time.sleep,
+                 now: Callable[[], float] = time.monotonic, results_dir: Optional[str] = None,
+                 debug_dir: Optional[str] = None) -> None:
+        self.dev = dev
+        self.games = max(1, int(games))
+        self.log = log
+        self.on_status = on_status or (lambda s: None)
+        self.stop = stop or threading.Event()
+        self._sleep = sleep
+        self.now = now
+        self.results_dir = results_dir
+        self.debug_dir = debug_dir
+        self.det = vision.BallDetector()
+        self.status = Status(games_total=self.games)
+        self.records: List[GameRecord] = []
+        self.taps: List[tuple] = []           # 測試用：點過哪些地方
+
+    # ------------------------------------------------------------ 小工具
+    def sleep(self, s: float) -> None:
+        if self.stop.is_set():
+            raise StopRequested()
+        self._sleep(s)
+        if self.stop.is_set():
+            raise StopRequested()
+
+    def _adb(self, fn, *args):
+        last: Optional[Exception] = None
+        for i in range(ADB_RETRIES):
+            if self.stop.is_set():
+                raise StopRequested()
+            try:
+                return fn(*args)
+            except AdbError as e:
+                last = e
+                self.log(tr(f"連線出問題（{e}），{2 + i * 2} 秒後重試…", f"Connection problem ({e}); retrying in {2 + i * 2}s…"))
+                forget = getattr(self.dev, "forget", None)
+                if forget:
+                    forget()
+                self.sleep(2 + i * 2)
+        raise AdbError(str(last))
+
+    def grab(self) -> np.ndarray:
+        return self._adb(self.dev.screenshot)
+
+    def tap(self, x: float, y: float, what: str) -> None:
+        allowed = {TAP_CHALLENGE, TAP_RESTART, TAP_CONFIRM}
+        if (x, y) not in allowed and not (y == DROP_Y and vision.BOARD[0] <= x <= vision.BOARD[2]):
+            raise ValueError(f"refusing to tap {x},{y}")          # 白名單以外一律不點
+        self.taps.append((what, int(x), int(y)))
+        self._adb(self.dev.tap, x, y)
+
+    def _save(self, folder: Optional[str], img: np.ndarray, tag: str) -> Optional[str]:
+        if not folder:
+            return None
+        try:
+            os.makedirs(folder, exist_ok=True)
+            path = os.path.join(folder, time.strftime("%Y%m%d-%H%M%S") + f"_{tag}.png")
+            Image.fromarray(img).save(path)
+            return path
+        except OSError:
+            return None
+
+    def _emit(self, **kw) -> None:
+        for k, v in kw.items():
+            setattr(self.status, k, v)
+        self.on_status(self.status)
+
+    # ------------------------------------------------------------ 主迴圈
+    def run(self) -> str:
+        """玩到設定的局數為止。回傳停下來的原因：done / stopped / unknown / no_ball / too_long / adb。"""
+        try:
+            return self._run()
+        except StopRequested:
+            return "stopped"
+        except AdbError as e:
+            self.log(tr(f"連不到模擬器：{e}", f"Can't reach the emulator: {e}"))
+            return "adb"
+
+    def _run(self) -> str:
+        game: Optional[GameRecord] = None
+        want_restart = False
+        unknown_since: Optional[float] = None
+        menu_taps = 0
+        last_state = ""
+        while True:
+            if self.stop.is_set():
+                return "stopped"
+            img = self.grab()
+            st = vision.screen_state(img)
+            if st != last_state:
+                self._emit(state=st, frame=img)
+                last_state = st
+            if st != "unknown":
+                unknown_since = None
+
+            if st == "playing":
+                menu_taps = 0
+                want_restart = False
+                if game is None:
+                    game = GameRecord(started=self.now())
+                    self.records.append(game)
+                    self.log(tr(f"第 {len(self.records)} 局開始。", f"Game {len(self.records)} started."))
+                    self._emit(moves=0, max_tier=-1)
+                res = self._play(game)
+                if res:
+                    return res
+                continue
+
+            if st == "result":
+                if game is not None:
+                    game.end = vision.end_reason(img)
+                    self.status.games_done += 1
+                    saved = self._save(self.results_dir, img, "result")
+                    why = {"timeout": tr("時間到", "time up"), "line": tr("到達警戒線", "hit the warning line")}.get(game.end, "?")
+                    self.log(tr(f"第 {len(self.records)} 局結束（{why}），放了 {game.moves} 顆，最高合到「{vision.tier_name(game.max_tier)}」。",
+                                f"Game {len(self.records)} over ({why}): {game.moves} drops, best ball: {vision.tier_name(game.max_tier, 'en')}.")
+                             + (tr(f" 結算畫面存在 {saved}", f" Result saved to {saved}") if saved else ""))
+                    game = None
+                    self._emit(games_done=self.status.games_done)
+                if self.status.games_done >= self.games:
+                    return "done"
+                self.tap(*TAP_RESTART, "restart")
+                want_restart = True
+                self.sleep(1.5)
+                continue
+
+            if st == "confirm":
+                if self.status.games_done >= self.games:
+                    return "done"
+                self.tap(*TAP_CONFIRM, "confirm")
+                want_restart = False
+                self.sleep(2.0)
+                continue
+
+            if st == "menu":
+                if self.status.games_done >= self.games:
+                    return "done"
+                if menu_taps >= 3:
+                    self._save(self.debug_dir, img, "menu_stuck")
+                    self.log(tr("按了 3 次「挑戰模式」都沒進去，先停手。", "Tapped Challenge 3 times without getting in; stopping."))
+                    return "unknown"
+                self.tap(*TAP_CHALLENGE, "challenge")
+                menu_taps += 1
+                self.sleep(2.5)
+                continue
+
+            # 認不出的畫面：等一下（轉場、連擊橫幅、彈窗…），太久就停手
+            t = self.now()
+            if unknown_since is None:
+                unknown_since = t
+            elif t - unknown_since > UNKNOWN_TIMEOUT:
+                saved = self._save(self.debug_dir, img, "unknown")
+                self.log(tr(f"這個畫面認不出來，已停手。", "I don't recognise this screen, so I stopped.")
+                         + (f" ({saved})" if saved else ""))
+                return "unknown"
+            self.sleep(0.5)
+
+    # ------------------------------------------------------------ 一局之內
+    def _play(self, game: GameRecord) -> Optional[str]:
+        """玩到畫面不再是「遊戲中」為止；回傳 None＝正常離開（結算等），其他＝停手原因。"""
+        last_tap = -1e9
+        seen_empty = True
+        appeared_at: Optional[float] = None    # 這一顆新球第一次看到的時間
+        pre: Optional[List[vision.Ball]] = None
+        pre_t = 0.0
+        waiting_since = self.now()
+        while True:
+            if self.stop.is_set():
+                raise StopRequested()
+            t = self.now()
+            if t - game.started > GAME_MAX_SECONDS:
+                self.log(tr("這一局超過 7 分鐘還沒結束，不對勁，先停手。", "This game has run over 7 minutes; stopping to be safe."))
+                return "too_long"
+            img = self.grab()
+            if vision.screen_state(img) != "playing":
+                return None
+            cur, e = self.det.current(img)
+            since_tap = self.now() - last_tap
+            if e > vision.SLOT_MAX_DIST:
+                seen_empty = True                         # 頂端空了＝剛放的球掉下去了，等新球
+                appeared_at = None
+                if since_tap > PREDETECT_AFTER and pre is None:
+                    pre, pre_t = self.det.detect(img), self.now()
+                if self.now() - waiting_since > NO_BALL_TIMEOUT:
+                    self._save(self.debug_dir, img, "no_ball")
+                    self.log(tr("遊戲中很久都沒有新球，先停手。", "No new ball for a long time; stopping."))
+                    return "no_ball"
+                self.sleep(0.05)
+                continue
+            if not seen_empty:
+                if since_tap < TAP_IGNORED_AFTER:
+                    self.sleep(0.05)
+                    continue
+                self.log(tr("剛才那一下沒點到，重點一次。", "That tap didn't land; tapping again."))
+            else:
+                if appeared_at is None:
+                    appeared_at = self.now()
+                if self.now() - appeared_at < SPAWN_SETTLE:
+                    if pre is None:                       # 等的空檔先把棋盤認好
+                        pre, pre_t = self.det.detect(img), self.now()
+                    else:
+                        self.sleep(0.05)
+                    continue
+            nxt, e2 = self.det.next_ball(img)
+            if pre is not None and self.now() - pre_t <= PREDETECT_MAX_AGE:
+                balls = pre
+            else:
+                balls = self.det.detect(img)
+            x, _ = strategy.choose(cur, nxt if e2 <= vision.SLOT_MAX_DIST else None, balls)
+            self.tap(x, DROP_Y, "drop")
+            last_tap = self.now()
+            waiting_since = last_tap
+            seen_empty = False
+            appeared_at = None
+            pre = None
+            game.moves += 1
+            mt = max([b.tier for b in balls] + [game.max_tier, cur])
+            game.max_tier = mt
+            self._emit(state="playing", moves=game.moves, cur=cur, nxt=nxt if e2 <= vision.SLOT_MAX_DIST else -1,
+                       x=x, max_tier=mt, top=strategy.highest_point(balls), balls=balls, frame=img,
+                       elapsed=last_tap - game.started)
+            self.sleep(AFTER_TAP_WAIT)
