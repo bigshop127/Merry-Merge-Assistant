@@ -2,14 +2,17 @@
 
 **中文** | [English](#english)
 
-「趣味合合樂」**無限模式**的自動遊玩輔助器（Windows＋BlueStacks 5）。
+「趣味合合樂」的自動遊玩輔助器（Windows＋BlueStacks 5），**無限模式、挑戰模式都能玩**（開始前在面板上選）。
 它會看模擬器畫面、認出棋盤上的每一顆球和「下一個」，決定放在哪裡再點下去，能量用完（或這一局結束）就停。
 
 ![棋盤預覽：彩色圈＝認到的球，紅線＝這一手要放的位置，黃線＝警戒線](docs/preview.png)
 
 - **背景操控**：透過模擬器的 ADB 操作，不搶你的滑鼠；模擬器被別的視窗蓋住也照跑
-- **從右邊「無限模式」開始**：只會點「無限模式」、棋盤、「再來一次」、「確定」（含「能量不足」提示框的確定）
-- **無限模式還沒解鎖會自動解鎖**：新帳號的「無限模式」按鈕是灰的，要先在「挑戰模式」拿到 3000 分。輔助器看到灰色按鈕會先說明，再自動打挑戰模式（不算進局數），解鎖後回去玩無限模式；只有這時候才會點「挑戰模式」和結算的「退出遊戲」
+- **選模式**：面板上「模式：無限模式／挑戰模式」（預設無限模式，會記住上次的選擇）
+  - 無限模式：從右邊「無限模式」進遊戲，每顆扣能量，能量用完就停
+  - 挑戰模式：從左邊「挑戰模式」進遊戲，每局 5 分鐘、不耗能量，結算後照設定的局數「再來一次」
+- **只點該點的地方**：選的那個模式按鈕、棋盤、「再來一次」、「確定」（含「能量不足」提示框的確定）
+- **（選無限模式時）還沒解鎖會自動解鎖**：新帳號的「無限模式」按鈕是灰的，要先在「挑戰模式」拿到 3000 分。輔助器看到灰色按鈕會先說明，再自動打挑戰模式（不算進局數），解鎖後回去玩無限模式；只有這時候才會點「挑戰模式」和結算的「退出遊戲」
 - **繁體中文、英文版遊戲都認得**（英文版活動叫「Merry Merge」）
 - **無限模式每放一顆扣 10 能量**：能量用完遊戲會跳「能量不足！」，輔助器會按確定關掉提示框、停手（遊戲大約每 4～5 分鐘才回 10 點）
 - **預設玩 1 局就停**，可以設定連續玩幾局（1–99）
@@ -47,9 +50,11 @@
 **多開**：面板上的「BlueStacks」下拉選單會列出每一個模擬器和它的 ADB 位址（「1」通常是 `127.0.0.1:5555`、「2」是 `127.0.0.1:5565`），選你玩遊戲的那一個。
 
 ## 使用方法
-1. 在模擬器裡進到「趣味合合樂」活動畫面（看得到右邊「無限模式」那一頁），或已經在無限模式的棋盤裡也可以（會接著玩）。
-2. 設定「玩 __ 局後停止」（預設 1）。
-3. 按 **▶ 開始**。輔助器會自己點右邊「無限模式」進遊戲、放球，能量用完（跳「能量不足！」）就關掉提示框停手；球疊到警戒線而結束時停在結算畫面。
+1. 在模擬器裡進到「趣味合合樂」活動畫面（看得到左邊「挑戰模式」、右邊「無限模式」那一頁），或已經在棋盤裡也可以（會接著玩那一局）。
+2. 選「模式」：**無限模式**或**挑戰模式**；設定「玩 __ 局後停止」（預設 1）。
+3. 按 **▶ 開始**。
+   - 無限模式：自己點右邊「無限模式」進遊戲、放球，能量用完（跳「能量不足！」）就關掉提示框停手；球疊到警戒線而結束時停在結算畫面。
+   - 挑戰模式：自己點左邊「挑戰模式」進遊戲、放球，5 分鐘到或疊到警戒線就結算；還沒玩滿局數就按「再來一次」，玩滿就停在結算畫面。
 4. 想中途停：按 **■ 停止** 或鍵盤 **F8**。
 
 面板會顯示目前／下一顆球、已放幾顆、最高合到哪一階、快碰到警戒線時的警告，還有棋盤預覽。
@@ -82,12 +87,15 @@
 <a id="english"></a>
 # Stephen Curry Assistant (English)
 
-An auto-player for the **Endless mode** of the “Merry Merge” (趣味合合樂) event, for Windows + BlueStacks 5.
+An auto-player for the “Merry Merge” (趣味合合樂) event, for Windows + BlueStacks 5. **It plays Endless or Challenge mode** – pick one on the panel before you start.
 It reads the emulator screen, recognises every ball on the board and the “Next” ball, picks where to drop, taps, and stops when the energy runs out (or the game ends).
 
 - **Runs in the background** through the emulator's ADB – your mouse stays free and the emulator can be covered
-- **Starts from “Endless mode” on the right**: it only ever taps “Endless”, the board, “Play again” and “OK” (including the OK on the out-of-energy message)
-- **Unlocks Endless mode for you**: on a new account the “Endless Mode” button is grey until you score 3000 in Challenge mode. The app spots the grey button, tells you, plays Challenge mode (not counted as your games) and switches to Endless once it opens. Only then does it tap “Challenge Mode” and the result screen's exit button
+- **Choose the mode**: “Mode: Endless / Challenge” on the panel (Endless by default; your last choice is remembered)
+  - Endless: enters via “Endless Mode” on the right; each drop costs energy and it stops when the energy runs out
+  - Challenge: enters via “Challenge Mode” on the left; 5-minute games, no energy, and it presses “Play again” until your number of games is reached
+- **Taps only what it needs**: the chosen mode's button, the board, “Play again” and “OK” (including the OK on the out-of-energy message)
+- **Unlocks Endless mode for you** (when Endless is chosen): on a new account the “Endless Mode” button is grey until you score 3000 in Challenge mode. The app spots the grey button, tells you, plays Challenge mode (not counted as your games) and switches to Endless once it opens. Only then does it tap “Challenge Mode” and the result screen's exit button
 - **Works with the English and Traditional Chinese game**
 - **Each drop costs 10 energy in Endless mode**: when it runs out the game shows an out-of-energy message; the app taps OK to close it and stops (the game gives back 10 energy about every 4–5 minutes).
 - **Plays 1 game by default**; you can set 1–99 games in a row
@@ -125,9 +133,11 @@ No separate adb install is needed: the app uses BlueStacks' own `HD-Adb.exe`.
 **Several instances**: the “BlueStacks” drop-down lists every instance with its ADB address (“1” is usually `127.0.0.1:5555`, “2” is `127.0.0.1:5565`). Pick the one running the game.
 
 ## How to use
-1. In the emulator, open the Merry Merge event screen (the page with “Endless Mode” on the right). Being on an Endless board already is fine too (it carries on).
-2. Set “Play __ game(s), then stop” (default 1).
-3. Press **▶ Start**. It taps “Endless”, plays, and stops when the energy runs out (closing the message) or on the result screen if the balls reach the warning line.
+1. In the emulator, open the Merry Merge event screen (the page with “Challenge Mode” on the left and “Endless Mode” on the right). Being on a board already is fine too (it carries on with that game).
+2. Pick the **Mode** (Endless or Challenge) and set “Play __ game(s), then stop” (default 1).
+3. Press **▶ Start**.
+   - Endless: it taps “Endless”, plays, and stops when the energy runs out (closing the message) or on the result screen if the balls reach the warning line.
+   - Challenge: it taps “Challenge”, plays until time is up or the warning line is reached, presses “Play again” until your number of games is done, then stays on the result screen.
 4. To stop early: **■ Stop** or **F8**.
 
 ## Updating

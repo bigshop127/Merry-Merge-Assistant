@@ -1,5 +1,6 @@
-"""Stephen Curry Assistant —— 「趣味合合樂」無限模式輔助器（背景操控 BlueStacks，不搶滑鼠）。
+"""Stephen Curry Assistant —— 「趣味合合樂」輔助器（背景操控 BlueStacks，不搶滑鼠）。
 
+  模式     無限模式（預設，耗能量）或挑戰模式（每局 5 分鐘），開始前選
   ▶ 開始   在活動主畫面、遊戲中、結算畫面都可以按；預設玩 1 局就停
   ■ 停止   或按 F8（不用切到這個視窗）
   開啟 ADB 自動幫你把 BlueStacks 的 ADB 打開（會先關掉再重開 BlueStacks）
@@ -31,7 +32,7 @@ CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 LOG_PATH = os.path.join(APP_DIR, "app_log.txt")
 DEBUG_DIR = os.path.join(APP_DIR, "debug")
 RESULTS_DIR = os.path.join(APP_DIR, "results")
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 APP_NAME = "Stephen Curry Assistant"
 VK_F8 = 0x77
 PREVIEW_W = 303                 # 棋盤縮半
@@ -88,7 +89,8 @@ def render_preview(st) -> Image.Image:
 
 
 class App:
-    def __init__(self, root: tk.Tk, autostart: bool = False, games: Optional[int] = None) -> None:
+    def __init__(self, root: tk.Tk, autostart: bool = False, games: Optional[int] = None,
+                 mode: Optional[str] = None) -> None:
         self.root = root
         self.cfg = load_config()
         self.q: "queue.Queue[tuple]" = queue.Queue()
@@ -112,6 +114,8 @@ class App:
         self.v_serial = tk.StringVar(value=self.cfg.get("serial", "127.0.0.1:5555"))
         self.v_inst = tk.StringVar(value=self._inst_label_for(self.v_serial.get()))
         self.v_games = tk.StringVar(value=str(games if games else self.cfg.get("games", 1)))
+        m = mode or self.cfg.get("mode", "endless")
+        self.v_mode = tk.StringVar(value=m if m in ("endless", "challenge") else "endless")
         self.v_lang = tk.StringVar(value="English" if i18n.LANG == "en" else "中文")
         self.v_state = tk.StringVar()
         self.v_info = tk.StringVar()
@@ -187,6 +191,16 @@ class App:
         W["adb"].pack(side="left", padx=4)
         ttk.Label(dev, textvariable=self.v_adb, foreground="#666", wraplength=300).pack(anchor="w", padx=6)
 
+        modef = ttk.Frame(self.root)
+        modef.pack(fill="x", **pad)
+        W["mode_lbl"] = ttk.Label(modef)
+        W["mode_lbl"].pack(side="left")
+        for key in ("endless", "challenge"):
+            W["mode_" + key] = ttk.Radiobutton(modef, variable=self.v_mode, value=key, command=self.change_mode)
+            W["mode_" + key].pack(side="left", padx=(4, 0))
+        W["mode_hint"] = ttk.Label(self.root, foreground="#666", wraplength=300)
+        W["mode_hint"].pack(anchor="w", padx=8)
+
         opt = ttk.Frame(self.root)
         opt.pack(fill="x", **pad)
         W["games_lbl"] = ttk.Label(opt)
@@ -216,7 +230,11 @@ class App:
     def retext(self) -> None:
         W = self.W
         self.root.title(f"{APP_NAME} v{VERSION}")
-        W["subtitle"].config(text=tr("趣味合合樂・無限模式輔助器", "Merry Merge – Endless mode assistant"))
+        W["subtitle"].config(text=tr("趣味合合樂輔助器", "Merry Merge assistant"))
+        W["mode_lbl"].config(text=tr("模式：", "Mode:"))
+        W["mode_endless"].config(text=tr("無限模式", "Endless"))
+        W["mode_challenge"].config(text=tr("挑戰模式", "Challenge"))
+        self.refresh_mode_hint()
         W["dev"].config(text=tr("模擬器", "Emulator"))
         W["inst_lbl"].config(text=tr("BlueStacks：", "BlueStacks:"))
         W["serial_lbl"].config(text=tr("ADB 位址：", "ADB address:"))
@@ -244,6 +262,27 @@ class App:
             self.v_adb.set(tr("BlueStacks 的 ADB：已開啟", "BlueStacks ADB: on"))
         else:
             self.v_adb.set(tr("BlueStacks 的 ADB：關閉中 → 按「開啟 ADB」", "BlueStacks ADB: off → press “Turn on ADB”"))
+
+    def refresh_mode_hint(self) -> None:
+        if self.v_mode.get() == "challenge":
+            text = tr("挑戰模式：每局 5 分鐘、不耗能量，點左邊「挑戰模式」進遊戲。",
+                      "Challenge: 5-minute games, no energy used; enters via “Challenge Mode” on the left.")
+        else:
+            text = tr("無限模式：每顆扣 10 能量，能量用完就停；還沒解鎖會先自動打挑戰模式解鎖。",
+                      "Endless: each drop costs 10 energy, stops when it runs out; unlocks it first via Challenge if needed.")
+        self.W["mode_hint"].config(text=text)
+
+    def change_mode(self) -> None:
+        self.cfg["mode"] = self.v_mode.get()
+        self._save_cfg()
+        self.refresh_mode_hint()
+
+    def _mode_name(self) -> str:
+        return tr("挑戰模式", "Challenge") if self.v_mode.get() == "challenge" else tr("無限模式", "Endless")
+
+    def _set_mode_enabled(self, on: bool) -> None:
+        for key in ("endless", "challenge"):
+            self.W["mode_" + key].config(state="normal" if on else "disabled")
 
     def change_lang(self) -> None:
         lang = "en" if self.v_lang.get() == "English" else "zh"
@@ -354,10 +393,11 @@ class App:
         from bot import Bot
         self.cfg["serial"] = self.v_serial.get().strip()
         self.cfg["games"] = self._games()
+        self.cfg["mode"] = self.v_mode.get()
         self._save_cfg()
         self.stop_event.clear()
         dev = self._device()
-        bot = Bot(dev, games=self._games(), log=self.log, on_status=lambda s: self.q.put(("status", s)),
+        bot = Bot(dev, games=self._games(), mode=self.v_mode.get(), log=self.log, on_status=lambda s: self.q.put(("status", s)),
                   stop=self.stop_event, results_dir=RESULTS_DIR, debug_dir=DEBUG_DIR)
 
         def job():
@@ -378,8 +418,9 @@ class App:
         self.worker.start()
         self.W["start"].config(state="disabled")
         self.W["stop"].config(state="normal")
+        self._set_mode_enabled(False)
         self.v_state.set(tr("執行中…", "Running…"))
-        self.log(tr(f"開始（玩 {self._games()} 局）。", f"Started ({self._games()} game(s))."))
+        self.log(tr(f"開始：{self._mode_name()}，玩 {self._games()} 局。", f"Started: {self._mode_name()}, {self._games()} game(s)."))
 
     def stop(self) -> None:
         if self.worker:
@@ -411,10 +452,12 @@ class App:
                     self.worker = None
                     self.W["start"].config(state="normal")
                     self.W["stop"].config(state="disabled")
+                    self._set_mode_enabled(True)
                     msg = {"done": tr("完成，已停在結算畫面。", "Done – left on the result screen."),
                            "stopped": tr("已停止。", "Stopped."),
                            "unknown": tr("遇到認不出的畫面，已停手（截圖在 debug 資料夾）。", "Unknown screen – stopped (screenshot in debug)."),
                            "no_ball": tr("一直沒有新球，已停手。", "No new ball – stopped."),
+                           "no_response": tr("連續點了都沒反應，已停手（截圖在 debug 資料夾）。", "Taps kept doing nothing – stopped (screenshot in debug)."),
                            "no_energy": tr("能量用完了，已停手（遊戲每 4～5 分鐘才回 10 點＝一顆球）。", "Out of energy – stopped (the game gives back 10 energy, one ball, every 4–5 min)."),
                            "locked": tr("無限模式還沒解鎖（挑戰模式要拿到 3000 分），已停手。", "Endless mode is still locked (needs 3000 points in Challenge mode) – stopped."),
                            "adb": tr("連不到模擬器，已停止。", "Lost the emulator – stopped."),
@@ -463,9 +506,11 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--autostart", action="store_true", help="開啟後自動按「開始」")
     ap.add_argument("--games", type=int, default=None, help="玩幾局（預設用上次的設定，第一次是 1）")
+    ap.add_argument("--mode", choices=("endless", "challenge"), default=None,
+                    help="無限模式 endless／挑戰模式 challenge（預設用上次的設定，第一次是無限模式）")
     args = ap.parse_args()
     root = tk.Tk()
-    App(root, autostart=args.autostart, games=args.games)
+    App(root, autostart=args.autostart, games=args.games, mode=args.mode)
     root.mainloop()
 
 

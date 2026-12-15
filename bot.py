@@ -1,10 +1,12 @@
-"""自動玩「趣味合合樂」無限模式（使用者 12/14 指定：正式使用一律從右邊「無限模式」開始）。
+"""自動玩「趣味合合樂」：無限模式（預設）或挑戰模式，開始前在面板上選（12/16 起）。
 
-只會點這幾種地方（其他一律不點，左邊的「挑戰模式」也不點）：
-  活動主畫面右邊「無限模式」、棋盤（放球）、結算的「再來一次」、「是否要重開一局？」的「確定」、
-  「能量不足！」的「確定」（只是關掉提示框）。
+只會點這幾種地方（其他一律不點）：
+  活動主畫面右邊「無限模式」（選挑戰模式時改點左邊「挑戰模式」）、棋盤（放球）、結算的「再來一次」、
+  「是否要重開一局？」的「確定」、「能量不足！」的「確定」（只是關掉提示框）。
+選無限模式但還沒解鎖時，會先打挑戰模式到 3000 分解鎖（這時才會點結算的「退出遊戲」）。
+挑戰模式每局 5 分鐘、不耗能量，結算後照「玩幾局」決定要不要「再來一次」。
 無限模式沒有計時，每放一顆扣 10 能量；用完會跳「能量不足！」→ 關掉提示框、停手。
-萬一沒跳框但點了一直沒反應超過 5 秒，也當成能量用完停手。
+萬一沒跳框但點了一直沒反應超過 5 秒，也停手（無限模式當成能量用完；挑戰模式回 no_response）。
 
 流程：
   活動主畫面 → 點無限模式 → 遊戲中：看目前／下一顆＋棋盤 → 決定 x → 點 → 等下一顆出來 → …
@@ -48,6 +50,7 @@ NO_BALL_TIMEOUT = 15.0         # 遊戲中這麼久都沒有新球＝不對勁�
 UNKNOWN_TIMEOUT = 20.0         # 認不出的畫面持續這麼久就停手
 UNLOCK_MAX_GAMES = 5           # 打這麼多局挑戰模式還沒解鎖無限模式就停手（正常 1 局就夠）
 ADB_RETRIES = 5
+MODES = ("endless", "challenge")
 
 
 @dataclass
@@ -79,13 +82,16 @@ class StopRequested(Exception):
 
 
 class Bot:
-    def __init__(self, dev, games: int = 1, log: Callable[[str], None] = print,
+    def __init__(self, dev, games: int = 1, mode: str = "endless", log: Callable[[str], None] = print,
                  on_status: Optional[Callable[[Status], None]] = None,
                  stop: Optional[threading.Event] = None, sleep: Callable[[float], None] = time.sleep,
                  now: Callable[[], float] = time.monotonic, results_dir: Optional[str] = None,
                  debug_dir: Optional[str] = None) -> None:
         self.dev = dev
         self.games = max(1, int(games))
+        if mode not in MODES:
+            raise ValueError(f"unknown mode {mode!r}")
+        self.mode = mode
         self.log = log
         self.on_status = on_status or (lambda s: None)
         self.stop = stop or threading.Event()
@@ -128,7 +134,11 @@ class Bot:
         return self._adb(self.dev.screenshot)
 
     def tap(self, x: float, y: float, what: str) -> None:
-        allowed = {TAP_ENDLESS, TAP_RESTART, TAP_CONFIRM, TAP_NO_ENERGY_OK}
+        allowed = {TAP_RESTART, TAP_CONFIRM, TAP_NO_ENERGY_OK}
+        if self.mode == "challenge":
+            allowed.add(TAP_CHALLENGE)                         # 選挑戰模式：只點挑戰模式，不點無限模式
+        else:
+            allowed.add(TAP_ENDLESS)
         if self.unlocking:
             allowed |= {TAP_CHALLENGE, TAP_EXIT}               # 挑戰模式只在解鎖期間能點
         if (x, y) not in allowed and not (y == DROP_Y and vision.BOARD[0] <= x <= vision.BOARD[2]):
@@ -154,7 +164,7 @@ class Bot:
 
     # ------------------------------------------------------------ 主迴圈
     def run(self) -> str:
-        """玩到設定的局數為止。回傳停下來的原因：done / stopped / unknown / no_ball / no_energy / adb。"""
+        """玩到設定的局數為止。回傳停下來的原因：done / stopped / unknown / no_ball / no_energy / no_response / locked / adb。"""
         try:
             return self._run()
         except StopRequested:
@@ -252,6 +262,15 @@ class Bot:
             if st == "menu":
                 if self.status.games_done >= self.games:
                     return "done"
+                if self.mode == "challenge":
+                    if menu_taps >= 3:
+                        self._save(self.debug_dir, img, "menu_stuck")
+                        self.log(tr("按了 3 次「挑戰模式」都沒進去，先停手。", "Tapped Challenge 3 times without getting in; stopping."))
+                        return "unknown"
+                    self.tap(*TAP_CHALLENGE, "challenge")
+                    menu_taps += 1
+                    self.sleep(2.5)
+                    continue
                 if vision.endless_locked(img):
                     if not self.unlocking:
                         self.unlocking = True
@@ -336,6 +355,10 @@ class Bot:
                     first_ignored = last_tap
                 if self.now() - first_ignored >= NO_ENERGY_AFTER:
                     self._save(self.debug_dir, img, "no_energy")
+                    if self.mode == "challenge":
+                        self.log(tr(f"連續 {ignored} 次點了都沒反應，可能被什麼擋住了，先停手。",
+                                    f"{ignored} taps in a row did nothing – something may be in the way. Stopping."))
+                        return "no_response"
                     self.log(tr(f"連續 {ignored} 次點了都沒反應，可能是能量用完了，先停手。",
                                 f"{ignored} taps in a row did nothing – probably out of energy. Stopping."))
                     return "no_energy"

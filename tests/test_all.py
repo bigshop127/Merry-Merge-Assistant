@@ -222,9 +222,9 @@ class FakeDevice:
         pass
 
 
-def make_bot(dev, clock, games=1):
+def make_bot(dev, clock, games=1, mode="endless"):
     logs = []
-    b = botmod.Bot(dev, games=games, log=logs.append, sleep=clock.sleep, now=clock.now)
+    b = botmod.Bot(dev, games=games, mode=mode, log=logs.append, sleep=clock.sleep, now=clock.now)
     return b, logs
 
 
@@ -387,6 +387,59 @@ class BotTest(unittest.TestCase):
             b.tap(283, 596, "challenge")                             # 左邊「挑戰模式」不點
         with self.assertRaises(ValueError):
             b.tap(1000, botmod.DROP_Y, "outside board")
+
+
+class ChallengeModeTest(unittest.TestCase):
+    def test_one_challenge_game_from_menu(self):
+        c = FakeClock()
+        dev = FakeDevice(c)
+        b, _ = make_bot(dev, c, mode="challenge")
+        self.assertEqual(b.run(), "done")
+        self.assertEqual(dev.taps[0], botmod.TAP_CHALLENGE)              # 選挑戰模式：點左邊
+        self.assertNotIn(botmod.TAP_ENDLESS, dev.taps)
+        self.assertNotIn(botmod.TAP_EXIT, dev.taps)
+        self.assertTrue(dev.challenge)
+        self.assertEqual(dev.state, "result")                           # 停在結算
+        self.assertEqual(len(b.records), 1)
+
+    def test_two_challenge_games_restart(self):
+        c = FakeClock()
+        dev = FakeDevice(c)
+        b, _ = make_bot(dev, c, games=2, mode="challenge")
+        self.assertEqual(b.run(), "done")
+        self.assertEqual(b.status.games_done, 2)
+        self.assertEqual(dev.taps.count(botmod.TAP_CHALLENGE), 1)
+        self.assertEqual(dev.taps.count(botmod.TAP_RESTART), 1)
+        self.assertEqual(dev.taps.count(botmod.TAP_CONFIRM), 1)
+
+    def test_challenge_ignores_locked_endless(self):
+        c = FakeClock()
+        dev = FakeDevice(c, locked_games=1)                             # 無限模式沒解鎖也照樣玩挑戰模式、算局數
+        b, _ = make_bot(dev, c, mode="challenge")
+        self.assertEqual(b.run(), "done")
+        self.assertFalse(b.unlocking)
+        self.assertEqual(len(b.records), 1)
+        self.assertNotIn(botmod.TAP_EXIT, dev.taps)
+
+    def test_challenge_whitelist(self):
+        c = FakeClock()
+        b, _ = make_bot(FakeDevice(c), c, mode="challenge")
+        with self.assertRaises(ValueError):
+            b.tap(*botmod.TAP_ENDLESS, "endless")                       # 選挑戰模式就不點無限模式
+        with self.assertRaises(ValueError):
+            b.tap(*botmod.TAP_EXIT, "exit")
+
+    def test_challenge_no_response_stops(self):
+        c = FakeClock()
+        dev = FakeDevice(c, start="playing", energy=0)                  # 點了都沒反應
+        b, logs = make_bot(dev, c, mode="challenge")
+        self.assertEqual(b.run(), "no_response")
+        self.assertFalse(any("能量" in m for m in logs))
+
+    def test_bad_mode(self):
+        c = FakeClock()
+        with self.assertRaises(ValueError):
+            make_bot(FakeDevice(c), c, mode="hard")
 
 
 class BlueStacksConfTest(unittest.TestCase):
