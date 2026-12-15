@@ -32,6 +32,9 @@ TAP_ENDLESS = (767, 597)       # 活動主畫面右邊「無限模式」（正�
 TAP_RESTART = (420, 570)       # 結算「再來一次」
 TAP_CONFIRM = (778, 503)       # 「是否要重開一局？」→ 確定
 TAP_NO_ENERGY_OK = (640, 503)  # 無限模式「能量不足！」→ 確定（只是關掉提示框）
+# 只在「無限模式還沒解鎖」時才會點（12/15 使用者同意：沒解鎖就先打挑戰模式到 3000 分）
+TAP_CHALLENGE = (283, 596)     # 活動主畫面左邊「挑戰模式」
+TAP_EXIT = (880, 570)          # 挑戰模式結算「退出遊戲」→ 回活動主畫面看解鎖了沒
 DROP_Y = 300                   # 放球時點的高度（棋盤中間任何 y 都可以）
 
 AFTER_TAP_WAIT = 0.3           # 放球後至少等這麼久才再看頂端（實測點到的話 0.15 秒內球就離開頂端）
@@ -43,6 +46,7 @@ NO_ENERGY_AFTER = 5.0          # 連續點了都沒反應超過這麼久＝能�
                                # （實機：合成動畫時遊戲會鎖輸入約 1 秒，常連續 2 次沒點到，不能 3 次就停）
 NO_BALL_TIMEOUT = 15.0         # 遊戲中這麼久都沒有新球＝不對勁，停手
 UNKNOWN_TIMEOUT = 20.0         # 認不出的畫面持續這麼久就停手
+UNLOCK_MAX_GAMES = 5           # 打這麼多局挑戰模式還沒解鎖無限模式就停手（正常 1 局就夠）
 ADB_RETRIES = 5
 
 
@@ -93,6 +97,8 @@ class Bot:
         self.status = Status(games_total=self.games)
         self.records: List[GameRecord] = []
         self.taps: List[tuple] = []           # 測試用：點過哪些地方
+        self.unlocking = False                # 正在打挑戰模式解鎖無限模式
+        self.unlock_games = 0
 
     # ------------------------------------------------------------ 小工具
     def sleep(self, s: float) -> None:
@@ -123,6 +129,8 @@ class Bot:
 
     def tap(self, x: float, y: float, what: str) -> None:
         allowed = {TAP_ENDLESS, TAP_RESTART, TAP_CONFIRM, TAP_NO_ENERGY_OK}
+        if self.unlocking:
+            allowed |= {TAP_CHALLENGE, TAP_EXIT}               # 挑戰模式只在解鎖期間能點
         if (x, y) not in allowed and not (y == DROP_Y and vision.BOARD[0] <= x <= vision.BOARD[2]):
             raise ValueError(f"refusing to tap {x},{y}")          # 白名單以外一律不點
         self.taps.append((what, int(x), int(y)))
@@ -178,11 +186,28 @@ class Bot:
                 if game is None:
                     game = GameRecord(started=self.now())
                     self.records.append(game)
-                    self.log(tr(f"第 {len(self.records)} 局開始。", f"Game {len(self.records)} started."))
+                    if self.unlocking:
+                        self.log(tr(f"挑戰模式第 {self.unlock_games + 1} 局開始（解鎖用，不算局數）。",
+                                    f"Challenge game {self.unlock_games + 1} started (for the unlock; not counted)."))
+                    else:
+                        self.log(tr(f"第 {len(self.records)} 局開始。", f"Game {len(self.records)} started."))
                     self._emit(moves=0, max_tier=-1)
                 res = self._play(game)
                 if res:
                     return res
+                continue
+
+            if st == "result" and self.unlocking:
+                # 解鎖用的挑戰模式局：不算進「玩幾局」，退出回主畫面看無限模式解鎖了沒
+                if game is not None:
+                    self.unlock_games += 1
+                    self._save(self.results_dir, img, "challenge")
+                    self.log(tr(f"挑戰模式第 {self.unlock_games} 局結束（放了 {game.moves} 顆），回主畫面看無限模式解鎖了沒。",
+                                f"Challenge game {self.unlock_games} over ({game.moves} drops); back to the event screen to check the unlock."))
+                    self.records.remove(game)
+                    game = None
+                self.tap(*TAP_EXIT, "exit")
+                self.sleep(2.0)
                 continue
 
             if st == "result":
@@ -227,6 +252,30 @@ class Bot:
             if st == "menu":
                 if self.status.games_done >= self.games:
                     return "done"
+                if vision.endless_locked(img):
+                    if not self.unlocking:
+                        self.unlocking = True
+                        self.log(tr("「無限模式」還沒解鎖（按鈕是灰的）：要先在「挑戰模式」拿到 3000 分才會開放。"
+                                    "現在改打挑戰模式，解鎖後自動回去玩無限模式。",
+                                    "Endless mode is still locked (grey button): it opens after scoring 3000 in Challenge mode. "
+                                    "Playing Challenge mode now; I'll switch to Endless once it unlocks."))
+                    if self.unlock_games >= UNLOCK_MAX_GAMES:
+                        self._save(self.debug_dir, img, "still_locked")
+                        self.log(tr(f"打了 {self.unlock_games} 局挑戰模式，無限模式還是沒解鎖，先停手。",
+                                    f"Played {self.unlock_games} Challenge games and Endless is still locked; stopping."))
+                        return "locked"
+                    if menu_taps >= 3:
+                        self._save(self.debug_dir, img, "menu_stuck")
+                        self.log(tr("按了 3 次「挑戰模式」都沒進去，先停手。", "Tapped Challenge 3 times without getting in; stopping."))
+                        return "unknown"
+                    self.tap(*TAP_CHALLENGE, "challenge")
+                    menu_taps += 1
+                    self.sleep(2.5)
+                    continue
+                if self.unlocking:
+                    self.unlocking = False
+                    menu_taps = 0
+                    self.log(tr("無限模式已經解鎖了！接著玩無限模式。", "Endless mode is unlocked! Switching to Endless."))
                 if menu_taps >= 3:
                     self._save(self.debug_dir, img, "menu_stuck")
                     self.log(tr("按了 3 次「無限模式」都沒進去，先停手。", "Tapped Endless 3 times without getting in; stopping."))

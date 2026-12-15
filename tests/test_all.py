@@ -53,6 +53,24 @@ class VisionTest(unittest.TestCase):
             self.assertEqual(vision.screen_state(frame(name)), st, name)
         self.assertEqual(vision.screen_state(np.zeros((720, 1280, 3), np.uint8)), "unknown")
 
+    def test_english_game_screens(self):
+        # 12/15 BlueStacks「2」英文版遊戲（活動叫 Merry Merge）
+        self.assertEqual(vision.screen_state(frame("menu_en_locked")), "menu")
+        self.assertEqual(vision.screen_state(frame("play_en")), "playing")
+        self.assertEqual(vision.screen_state(frame("result_en")), "result")
+        self.assertEqual(vision.end_reason(frame("result_en")), "timeout")
+        self.assertEqual(vision.screen_state(frame("result_line_en")), "result")
+        self.assertEqual(vision.end_reason(frame("result_line_en")), "line")
+        self.assertEqual(vision.screen_state(frame("confirm_en")), "confirm")        # Start a new round?
+        self.assertEqual(vision.screen_state(frame("no_energy_en")), "no_energy")    # Insufficient Energy!
+        self.assertEqual(vision.screen_state(frame("leave_en")), "unknown")          # Progress saved. Leave?（不能當成確定框）
+        self.assertEqual(vision.screen_state(frame("menu_en")), "menu")
+        self.assertFalse(vision.endless_locked(frame("menu_en")))                     # 解鎖後變黃
+
+    def test_endless_locked(self):
+        self.assertTrue(vision.endless_locked(frame("menu_en_locked")))     # 灰色按鈕＝還沒解鎖
+        self.assertFalse(vision.endless_locked(frame("menu")))             # 黃色＝已解鎖
+
     def test_end_reason(self):
         self.assertEqual(vision.end_reason(frame("result_timeout")), "timeout")
         self.assertEqual(vision.end_reason(frame("result_line")), "line")
@@ -127,7 +145,8 @@ class FakeClock:
 class FakeDevice:
     """假模擬器：照遊戲規則換畫面。放球後頂端空 1.25 秒才出下一顆；放滿 drops_per_game 顆就結算。"""
 
-    def __init__(self, clock, start="menu", drops_per_game=4, ignore_first_drop=False, adb_failures=0, energy=None):
+    def __init__(self, clock, start="menu", drops_per_game=4, ignore_first_drop=False, adb_failures=0, energy=None,
+                 locked_games=0):
         self.clock = clock
         self.state = start
         self.drops = 0
@@ -138,7 +157,11 @@ class FakeDevice:
         self.energy = energy                             # 無限模式：每放一顆扣 1（None＝不限）
         self.taps = []
         self.energy_popup = False                        # True＝能量用完時像實機一樣跳「能量不足！」框
-        self.F = {n: frame(n) for n in ("menu", "play_start", "cooldown", "result_timeout", "confirm", "no_energy")}
+        self.locked_games = locked_games                 # 無限模式還沒解鎖：要打這麼多局挑戰模式才會解鎖
+        self.challenge = False                           # 目前這一局是挑戰模式
+        self.challenge_games = 0
+        self.F = {n: frame(n) for n in ("menu", "menu_en_locked", "play_start", "cooldown", "result_timeout",
+                                        "confirm", "no_energy")}
 
     def screenshot(self):
         self.clock.t += 0.15
@@ -146,7 +169,7 @@ class FakeDevice:
             self.adb_failures -= 1
             raise AdbError("device offline")
         if self.state == "menu":
-            return self.F["menu"]
+            return self.F["menu_en_locked"] if self.locked_games > 0 else self.F["menu"]
         if self.state == "playing":
             return self.F["cooldown"] if self.clock.t < self.empty_until else self.F["play_start"]
         if self.state == "result":
@@ -160,7 +183,16 @@ class FakeDevice:
     def tap(self, x, y):
         self.taps.append((int(x), int(y)))
         if self.state == "menu" and (x, y) == botmod.TAP_ENDLESS:
-            self.state, self.drops = "playing", 0
+            if self.locked_games > 0:
+                return                                   # 灰色按鈕點了沒用（只跳提示字）
+            self.state, self.drops, self.challenge = "playing", 0, False
+        elif self.state == "menu" and (x, y) == botmod.TAP_CHALLENGE:
+            self.state, self.drops, self.challenge = "playing", 0, True
+        elif self.state == "result" and (x, y) == botmod.TAP_EXIT:
+            if self.challenge:
+                self.challenge_games += 1
+                self.locked_games = max(0, self.locked_games - 1)
+            self.state = "menu"
         elif self.state == "playing" and y == botmod.DROP_Y:
             if self.ignore_first_drop:
                 self.ignore_first_drop = False
@@ -322,6 +354,31 @@ class BotTest(unittest.TestCase):
                 b.stop.set()
         b._sleep = sleep
         self.assertEqual(b.run(), "stopped")
+
+    def test_locked_endless_plays_challenge_then_endless(self):
+        c = FakeClock()
+        dev = FakeDevice(c, locked_games=1)
+        b, logs = make_bot(dev, c)
+        self.assertEqual(b.run(), "done")
+        self.assertEqual(dev.taps[0], botmod.TAP_CHALLENGE)           # 沒解鎖才點挑戰模式
+        self.assertEqual(dev.challenge_games, 1)
+        self.assertIn(botmod.TAP_EXIT, dev.taps)                      # 挑戰模式結算 → 退出回主畫面
+        self.assertIn(botmod.TAP_ENDLESS, dev.taps)                   # 解鎖後改玩無限模式
+        self.assertFalse(dev.challenge)                               # 最後停在無限模式那一局的結算
+        self.assertEqual(dev.state, "result")
+        self.assertEqual(len(b.records), 1)                           # 挑戰模式那局不算局數
+        self.assertTrue(any("3000" in m for m in logs))
+        self.assertTrue(any("已經解鎖" in m for m in logs))
+        self.assertFalse(b.unlocking)
+
+    def test_still_locked_gives_up(self):
+        c = FakeClock()
+        dev = FakeDevice(c, locked_games=99)
+        b, _ = make_bot(dev, c)
+        b.det.detect = lambda img, **k: []
+        self.assertEqual(b.run(), "locked")
+        self.assertEqual(dev.challenge_games, botmod.UNLOCK_MAX_GAMES)
+        self.assertNotIn(botmod.TAP_ENDLESS, dev.taps)
 
     def test_tap_whitelist(self):
         c = FakeClock()

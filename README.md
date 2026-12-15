@@ -8,7 +8,9 @@
 ![棋盤預覽：彩色圈＝認到的球，紅線＝這一手要放的位置，黃線＝警戒線](docs/preview.png)
 
 - **背景操控**：透過模擬器的 ADB 操作，不搶你的滑鼠；模擬器被別的視窗蓋住也照跑
-- **從右邊「無限模式」開始**：只會點「無限模式」、棋盤、「再來一次」、「確定」（含「能量不足」提示框的確定），**左邊的「挑戰模式」不點**
+- **從右邊「無限模式」開始**：只會點「無限模式」、棋盤、「再來一次」、「確定」（含「能量不足」提示框的確定）
+- **無限模式還沒解鎖會自動解鎖**：新帳號的「無限模式」按鈕是灰的，要先在「挑戰模式」拿到 3000 分。輔助器看到灰色按鈕會先說明，再自動打挑戰模式（不算進局數），解鎖後回去玩無限模式；只有這時候才會點「挑戰模式」和結算的「退出遊戲」
+- **繁體中文、英文版遊戲都認得**（英文版活動叫「Merry Merge」）
 - **無限模式每放一顆扣 10 能量**：能量用完遊戲會跳「能量不足！」，輔助器會按確定關掉提示框、停手（遊戲大約每 4～5 分鐘才回 10 點）
 - **預設玩 1 局就停**，可以設定連續玩幾局（1–99）
 - **F8 緊急停止**（不用切到輔助器視窗）
@@ -62,7 +64,7 @@
 
 ## 常見問題
 - **「連不到模擬器」**：BlueStacks 沒開、ADB 沒打開（見上面「授權 ADB」），或多開時選錯模擬器。
-- **按開始後一直「等待畫面」然後停手**：目前不在「趣味合合樂」的畫面。先在遊戲裡進到活動頁面。
+- **按開始後一直「等待畫面」然後停手**：目前不在「趣味合合樂」（英文版「Merry Merge」）的畫面。先在遊戲裡進到活動頁面。目前只認得繁體中文和英文版遊戲。
 - **分數**：策略還在改進中（實測一管滿能量約 110 顆、5400 分左右）。
 - **停在「能量不足」**：正常，等能量回復再按開始就會接著玩。
 - **其他模擬器**：理論上只要有 ADB、解析度 16:9 就能用（ADB 位址自己填），但只測過 BlueStacks 5。
@@ -74,12 +76,14 @@
 <a id="english"></a>
 # Stephen Curry Assistant (English)
 
-An auto-player for the **Endless mode** of the “Fun Merge” (趣味合合樂) event, for Windows + BlueStacks 5.
+An auto-player for the **Endless mode** of the “Merry Merge” (趣味合合樂) event, for Windows + BlueStacks 5.
 It reads the emulator screen, recognises every ball on the board and the “Next” ball, picks where to drop, taps, and stops when the energy runs out (or the game ends).
 
 - **Runs in the background** through the emulator's ADB – your mouse stays free and the emulator can be covered
-- **Starts from “Endless mode” on the right**: it only ever taps “Endless”, the board, “Play again” and “OK” (including the OK on the out-of-energy message). **It never taps “Challenge”.**
-- **Each drop costs 10 energy in Endless mode**: when it runs out the game shows “能量不足！” (out of energy); the app taps OK to close it and stops (the game gives back 10 energy about every 4–5 minutes).
+- **Starts from “Endless mode” on the right**: it only ever taps “Endless”, the board, “Play again” and “OK” (including the OK on the out-of-energy message)
+- **Unlocks Endless mode for you**: on a new account the “Endless Mode” button is grey until you score 3000 in Challenge mode. The app spots the grey button, tells you, plays Challenge mode (not counted as your games) and switches to Endless once it opens. Only then does it tap “Challenge Mode” and the result screen's exit button
+- **Works with the English and Traditional Chinese game**
+- **Each drop costs 10 energy in Endless mode**: when it runs out the game shows an out-of-energy message; the app taps OK to close it and stops (the game gives back 10 energy about every 4–5 minutes).
 - **Plays 1 game by default**; you can set 1–99 games in a row
 - **F8 = emergency stop** (works without switching to the app)
 - Chinese / English interface
@@ -115,7 +119,7 @@ No separate adb install is needed: the app uses BlueStacks' own `HD-Adb.exe`.
 **Several instances**: the “BlueStacks” drop-down lists every instance with its ADB address (“1” is usually `127.0.0.1:5555`, “2” is `127.0.0.1:5565`). Pick the one running the game.
 
 ## How to use
-1. In the emulator, open the Fun Merge event screen (the page with “Endless” on the right). Being on an Endless board already is fine too (it carries on).
+1. In the emulator, open the Merry Merge event screen (the page with “Endless Mode” on the right). Being on an Endless board already is fine too (it carries on).
 2. Set “Play __ game(s), then stop” (default 1).
 3. Press **▶ Start**. It taps “Endless”, plays, and stops when the energy runs out (closing the message) or on the result screen if the balls reach the warning line.
 4. To stop early: **■ Stop** or **F8**.
@@ -130,7 +134,7 @@ No separate adb install is needed: the app uses BlueStacks' own `HD-Adb.exe`.
 
 ## Troubleshooting
 - **“Can't reach the emulator”**: BlueStacks isn't running, ADB is off (see “Allow ADB”), or the wrong instance is selected.
-- **Keeps “waiting for screen” and stops**: you're not on the Fun Merge screens. Open the event page in the game first.
+- **Keeps “waiting for screen” and stops**: you're not on the Merry Merge screens. Open the event page in the game first. Only the English and Traditional Chinese game are recognised.
 - **Other emulators**: anything with ADB and a 16:9 screen should work in theory (type the ADB address), but only BlueStacks 5 has been tested.
 
 Developer notes and game rules: [DEVELOPMENT.md](DEVELOPMENT.md) (Chinese).

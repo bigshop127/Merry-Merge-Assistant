@@ -30,7 +30,7 @@ CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 LOG_PATH = os.path.join(APP_DIR, "app_log.txt")
 DEBUG_DIR = os.path.join(APP_DIR, "debug")
 RESULTS_DIR = os.path.join(APP_DIR, "results")
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 APP_NAME = "Stephen Curry Assistant"
 VK_F8 = 0x77
 PREVIEW_W = 303                 # 棋盤縮半
@@ -207,7 +207,7 @@ class App:
     def retext(self) -> None:
         W = self.W
         self.root.title(f"{APP_NAME} v{VERSION}")
-        W["subtitle"].config(text=tr("趣味合合樂・無限模式輔助器", "Fun Merge – Endless mode assistant"))
+        W["subtitle"].config(text=tr("趣味合合樂・無限模式輔助器", "Merry Merge – Endless mode assistant"))
         W["dev"].config(text=tr("模擬器", "Emulator"))
         W["inst_lbl"].config(text=tr("BlueStacks：", "BlueStacks:"))
         W["serial_lbl"].config(text=tr("ADB 位址：", "ADB address:"))
@@ -297,7 +297,7 @@ class App:
                 names = {"menu": tr("活動主畫面", "event screen"), "playing": tr("遊戲中", "in a game"),
                          "no_energy": tr("能量不足提示", "out-of-energy message"),
                          "result": tr("結算畫面", "result screen"), "confirm": tr("重開確認框", "restart dialog"),
-                         "unknown": tr("認不出的畫面（請進到趣味合合樂活動畫面）", "unknown screen (open the Fun Merge event screen)")}
+                         "unknown": tr("認不出的畫面（請進到趣味合合樂活動畫面）", "unknown screen (open the Merry Merge event screen)")}
                 self.log(tr(f"連線成功：{dev.serial}，畫面 {dev.dev_size[0]}×{dev.dev_size[1]}，目前是「{names[st]}」。",
                             f"Connected: {dev.serial}, {dev.dev_size[0]}×{dev.dev_size[1]}, now on: {names[st]}."))
                 if dev.serial != self.v_serial.get().strip():
@@ -406,6 +406,7 @@ class App:
                            "unknown": tr("遇到認不出的畫面，已停手（截圖在 debug 資料夾）。", "Unknown screen – stopped (screenshot in debug)."),
                            "no_ball": tr("一直沒有新球，已停手。", "No new ball – stopped."),
                            "no_energy": tr("能量用完了，已停手（遊戲每 4～5 分鐘才回 10 點＝一顆球）。", "Out of energy – stopped (the game gives back 10 energy, one ball, every 4–5 min)."),
+                           "locked": tr("無限模式還沒解鎖（挑戰模式要拿到 3000 分），已停手。", "Endless mode is still locked (needs 3000 points in Challenge mode) – stopped."),
                            "adb": tr("連不到模擬器，已停止。", "Lost the emulator – stopped."),
                            "error": tr("程式出錯，已停止（細節在 app_log.txt）。", "Error – stopped (see app_log.txt).")}.get(val, str(val))
                     self.v_state.set(msg)

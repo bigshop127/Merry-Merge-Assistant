@@ -85,20 +85,41 @@ SCREEN_REGIONS: Dict[str, Tuple[int, int, int, int]] = {
 DIALOG_TOL = 12.0                  # 藍色對話框（同畫面 0、兩種框彼此 26）
 SCREEN_TOL = 25.0                  # 平均每像素差；實測同畫面 0–6（JPEG 放大後 17）、不同畫面 ≥ 35
 
-_templates: Dict[str, np.ndarray] = {}
+# 遊戲語言：每個樣板可以有好幾種語言版本（templates\<名稱>.png＝繁中、templates\en\<名稱>.png＝英文），
+# 比對時取最像的那一份，所以同一個輔助器兩種語言的遊戲都認得。
+TEMPLATE_LANGS = ("", "en")
+_templates: Dict[str, List[np.ndarray]] = {}
 
 
-def _template(name: str) -> np.ndarray:
+def _template(name: str) -> List[np.ndarray]:
     if name not in _templates:
-        path = os.path.join(_res_dir(), "templates", name + ".png")
-        _templates[name] = np.asarray(Image.open(path).convert("RGB")).astype(np.float32)
+        found = []
+        for lang in TEMPLATE_LANGS:
+            path = os.path.join(_res_dir(), "templates", lang, name + ".png")
+            if os.path.exists(path):
+                found.append(np.asarray(Image.open(path).convert("RGB")).astype(np.float32))
+        if not found:
+            raise FileNotFoundError(f"templates/{name}.png")
+        _templates[name] = found
     return _templates[name]
 
 
 def region_diff(img: np.ndarray, name: str) -> float:
     x0, y0, x1, y1 = SCREEN_REGIONS[name]
     crop = img[y0:y1, x0:x1].astype(np.float32)
-    return float(np.abs(crop - _template(name)).mean())
+    return min(float(np.abs(crop - t).mean()) for t in _template(name))
+
+
+# 活動主畫面右邊「無限模式」按鈕：解鎖＝黃色、沒解鎖＝灰色（挑戰模式要先拿到 3000 分）。
+# 看顏色不看字，所以不分語言。12/15 實測飽和度：黃 153、灰 2.6。
+ENDLESS_BTN = (690, 575, 845, 620)
+LOCKED_MAX_SAT = 40.0
+
+
+def endless_locked(img: np.ndarray) -> bool:
+    x0, y0, x1, y1 = ENDLESS_BTN
+    c = img[y0:y1, x0:x1].astype(np.int16)
+    return float((c.max(axis=2) - c.min(axis=2)).mean()) < LOCKED_MAX_SAT
 
 
 def screen_state(img: np.ndarray) -> str:
