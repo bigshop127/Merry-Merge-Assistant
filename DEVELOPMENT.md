@@ -7,6 +7,7 @@
 |---|---|
 | `app.py` | Tk 面板：選模擬器、測試連線、一鍵開 ADB、局數、開始／停止（F8）、狀態＋棋盤預覽、記錄 |
 | `bot.py` | 主流程：認畫面 → 點無限模式／放球／再來一次／確定／能量不足的確定。**點擊有白名單**，其他位置一律拒絕（「挑戰模式」與結算「退出遊戲」只在解鎖期間 `unlocking=True` 才在白名單裡） |
+| `updater.py` | 面板「檢查更新」：git clone／Download ZIP／exe 三種自動判斷，下載安裝後重開；**五個遊戲輔助器共用同一份**（改了要同步到 Fruit-Assist-bot、Gem-Sort、Eternal-Night-Dungeon、wall-attacking-assistant-bot），測試 `tests/test_updater.py` |
 | `vision.py` | 認畫面（小區塊樣板比對，`templates/`＝繁中、`templates/en/`＝英文，取最像的那份；無限模式按鈕看顏色判斷有沒有解鎖）、認球（圓盤平均色）、認目前／下一顆 |
 | `strategy.py` | 決定放在哪個 x（貪心＋兩步預判） |
 | `adb_io.py` | adb 截圖／點擊（沿用攻城牆輔助器那套；BlueStacks 不是 1280×720 時自動換算） |

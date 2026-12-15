@@ -23,6 +23,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageTk
 
 import i18n
+import updater
 from i18n import tr
 
 APP_DIR = i18n.app_dir()
@@ -30,7 +31,7 @@ CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 LOG_PATH = os.path.join(APP_DIR, "app_log.txt")
 DEBUG_DIR = os.path.join(APP_DIR, "debug")
 RESULTS_DIR = os.path.join(APP_DIR, "results")
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 APP_NAME = "Stephen Curry Assistant"
 VK_F8 = 0x77
 PREVIEW_W = 303                 # 棋盤縮半
@@ -152,6 +153,14 @@ class App:
         lang = ttk.Combobox(top, textvariable=self.v_lang, values=["中文", "English"], width=8, state="readonly")
         lang.pack(side="right")
         lang.bind("<<ComboboxSelected>>", lambda e: self.change_lang())
+        W["update"] = ttk.Button(top, command=lambda: self.updater.start())
+        W["update"].pack(side="right", padx=4)
+        self.updater = updater.UpdateUI(
+            self.root,
+            updater.Config(repo="bigshop127/Stephen-Curry-Assistant", version=VERSION,
+                           program_dir=updater.program_dir(__file__), lang=lambda: i18n.LANG),
+            is_busy=lambda: self.worker is not None, quit_app=self.on_close, log=self.log, button=W["update"])
+        updater.cleanup_old(updater.program_dir(__file__))
         W["subtitle"] = ttk.Label(self.root, foreground="#666")
         W["subtitle"].pack(anchor="w", padx=8)
 
@@ -217,6 +226,7 @@ class App:
         W["games_unit"].config(text=tr("局後停止", "game(s), then stop"))
         W["start"].config(text=tr("▶ 開始", "▶ Start"))
         W["stop"].config(text=tr("■ 停止（F8）", "■ Stop (F8)"))
+        W["update"].config(text=tr("檢查更新", "Check for updates"))
         if not self.worker:
             self.v_state.set(tr("待命中", "Idle"))
         self.refresh_adb_hint()
