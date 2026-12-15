@@ -60,7 +60,7 @@
 面板會顯示目前／下一顆球、已放幾顆、最高合到哪一階、快碰到警戒線時的警告，還有棋盤預覽。
 
 ## 更新
-按面板上的 **「檢查更新」**：有新版會列出更新內容，按「是」就自動下載、安裝並重新開啟。你的設定（`config.json`）和紀錄都會保留；被換掉的舊檔會先備份到 `backup\` 資料夾。輔助器執行中不能更新，要先停止。
+按面板上的 **「檢查更新」**：有新版會列出更新內容，按「是」就自動下載、安裝並重新開啟。你的設定（`config.json`）和紀錄都會保留；新版開好後，舊版（被換掉的舊檔、新版已經不用的檔）會自動刪除；萬一更新沒做完，舊檔會留在 `backup\update_…\` 裡不刪。輔助器執行中不能更新，要先停止。
 - 用 `git clone` 下載的：用 git 更新到 GitHub 最新版（本機改過程式檔就不會自動更新，會告訴你原因）
 - 用 **Download ZIP** 下載的：GitHub 上版本號比較新時，下載最新的原始碼蓋過去
 - 需要網路連到 GitHub。
@@ -141,7 +141,7 @@ No separate adb install is needed: the app uses BlueStacks' own `HD-Adb.exe`.
 4. To stop early: **■ Stop** or **F8**.
 
 ## Updating
-Press **“Check for updates”** on the panel. If there is a new version it shows what's new; answer Yes and it downloads, installs and restarts by itself. Your settings (`config.json`) and logs are kept; any file it replaces is backed up to `backup\` first. Stop the assistant before updating.
+Press **“Check for updates”** on the panel. If there is a new version it shows what's new; answer Yes and it downloads, installs and restarts by itself. Your settings (`config.json`) and logs are kept; Once the new version is running, the old version (replaced files and files the new version no longer uses) is deleted automatically; if an update doesn't finish, the old files stay in `backup\update_…\`. Stop the assistant before updating.
 - Downloaded with `git clone`: updates with git to the latest GitHub version (if you changed program files it won't, and tells you why)
 - Downloaded with **Download ZIP**: when GitHub has a newer version number, it downloads the latest source over it
 - Needs an internet connection to GitHub.
