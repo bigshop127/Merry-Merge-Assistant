@@ -105,6 +105,20 @@ class Bot:
         self.taps: List[tuple] = []           # 測試用：點過哪些地方
         self.unlocking = False                # 正在打挑戰模式解鎖無限模式
         self.unlock_games = 0
+        # 每手計時記錄（找「沒點到」的原因用）：環境變數 SCASSIST_TRACE=1 才寫，寫到 debug 資料夾 trace_*.csv
+        self._trace_f = None
+        if os.environ.get("SCASSIST_TRACE") == "1" and debug_dir:
+            try:
+                os.makedirs(debug_dir, exist_ok=True)
+                self._trace_f = open(os.path.join(debug_dir, time.strftime("trace_%Y%m%d-%H%M%S.csv")),
+                                     "w", encoding="utf-8", buffering=1)
+                self._trace_f.write("t,event,a,b,c\n")
+            except OSError:
+                self._trace_f = None
+
+    def _trace(self, event: str, a="", b="", c="") -> None:
+        if self._trace_f is not None:
+            self._trace_f.write(f"{self.now():.3f},{event},{a},{b},{c}\n")
 
     # ------------------------------------------------------------ 小工具
     def sleep(self, s: float) -> None:
@@ -131,7 +145,12 @@ class Bot:
         raise AdbError(str(last))
 
     def grab(self) -> np.ndarray:
-        return self._adb(self.dev.screenshot)
+        if self._trace_f is None:
+            return self._adb(self.dev.screenshot)
+        t = self.now()
+        img = self._adb(self.dev.screenshot)
+        self._trace("grab", f"{self.now() - t:.3f}")
+        return img
 
     def tap(self, x: float, y: float, what: str) -> None:
         allowed = {TAP_RESTART, TAP_CONFIRM, TAP_NO_ENERGY_OK}
@@ -335,11 +354,14 @@ class Bot:
             cur, e = self.det.current(img)
             since_tap = self.now() - last_tap
             if e > vision.SLOT_MAX_DIST:
+                if not seen_empty or appeared_at is not None:
+                    self._trace("empty")                  # 頂端剛變空（球掉下去了）
                 seen_empty = True                         # 頂端空了＝剛放的球掉下去了，等新球
                 appeared_at = None
                 ignored = 0
                 if since_tap > PREDETECT_AFTER and pre is None:
                     pre, pre_t = self.det.detect(img), self.now()
+                    self._trace("predetect", f"{pre_t:.3f}")
                 if self.now() - waiting_since > NO_BALL_TIMEOUT:
                     self._save(self.debug_dir, img, "no_ball")
                     self.log(tr("遊戲中很久都沒有新球，先停手。", "No new ball for a long time; stopping."))
@@ -362,10 +384,12 @@ class Bot:
                     self.log(tr(f"連續 {ignored} 次點了都沒反應，可能是能量用完了，先停手。",
                                 f"{ignored} taps in a row did nothing – probably out of energy. Stopping."))
                     return "no_energy"
+                self._trace("miss", ignored, f"{since_tap:.3f}")
                 self.log(tr("剛才那一下沒點到，重點一次。", "That tap didn't land; tapping again."))
             else:
                 if appeared_at is None:
                     appeared_at = self.now()
+                    self._trace("appear", cur)
                 if self.now() - appeared_at < SPAWN_SETTLE:
                     if pre is None:                       # 等的空檔先把棋盤認好
                         pre, pre_t = self.det.detect(img), self.now()
@@ -378,8 +402,10 @@ class Bot:
             else:
                 balls = self.det.detect(img)
             x, _ = strategy.choose(cur, nxt if e2 <= vision.SLOT_MAX_DIST else None, balls)
+            self._trace("tap", cur, int(x))
             self.tap(x, DROP_Y, "drop")
             last_tap = self.now()
+            self._trace("tapped")
             waiting_since = last_tap
             seen_empty = False
             appeared_at = None
