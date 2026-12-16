@@ -1,9 +1,9 @@
-"""Stephen Curry Assistant —— 「趣味合合樂」輔助器（背景操控 BlueStacks，不搶滑鼠）。
+"""Stephen Curry Assistant —— 「趣味合合樂」輔助器（背景操控 BlueStacks／雷電模擬器，不搶滑鼠）。
 
   模式     無限模式（預設，耗能量）或挑戰模式（每局 5 分鐘），開始前選
   ▶ 開始   在活動主畫面、遊戲中、結算畫面都可以按；預設玩 1 局就停
   ■ 停止   或按 F8（不用切到這個視窗）
-  開啟 ADB 自動幫你把 BlueStacks 的 ADB 打開（會先關掉再重開 BlueStacks）
+  開啟 ADB 自動幫你把 BlueStacks／雷電的 ADB 打開（會先關掉再重開那個模擬器）
 設定、記錄都放在程式旁邊：config.json、app_log.txt、results\\（每局結算截圖）、debug\\（停手時的畫面）。
 """
 from __future__ import annotations
@@ -32,7 +32,7 @@ CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 LOG_PATH = os.path.join(APP_DIR, "app_log.txt")
 DEBUG_DIR = os.path.join(APP_DIR, "debug")
 RESULTS_DIR = os.path.join(APP_DIR, "results")
-VERSION = "1.5.1"
+VERSION = "1.6.0"
 APP_NAME = "Stephen Curry Assistant"
 VK_F8 = 0x77
 PREVIEW_W = 303                 # 棋盤縮半
@@ -107,9 +107,9 @@ class App:
 
         self.instances = []
         try:
-            import bluestacks
-            self.instances = bluestacks.instances()
-        except (OSError, ValueError):
+            import emulators
+            self.instances = emulators.instances()       # BlueStacks＋雷電
+        except Exception:  # noqa: BLE001 — 清單只是方便選，讀不到就手動填位址
             pass
         self.v_serial = tk.StringVar(value=self.cfg.get("serial", "127.0.0.1:5555"))
         self.v_inst = tk.StringVar(value=self._inst_label_for(self.v_serial.get()))
@@ -132,12 +132,12 @@ class App:
 
     # ------------------------------------------------------------ 模擬器清單
     def _inst_labels(self):
-        return [f"{i.name}  ({i.serial})" for i in self.instances]
+        return [i.label for i in self.instances]
 
     def _inst_label_for(self, serial: str) -> str:
         for i in self.instances:
             if i.serial == serial:
-                return f"{i.name}  ({i.serial})"
+                return i.label
         return ""
 
     def _inst_for_serial(self, serial: str):
@@ -175,7 +175,8 @@ class App:
         row.pack(fill="x", padx=6, pady=2)
         W["inst_lbl"] = ttk.Label(row)
         W["inst_lbl"].pack(side="left")
-        inst = ttk.Combobox(row, textvariable=self.v_inst, values=self._inst_labels(), width=20, state="readonly")
+        inst = ttk.Combobox(row, textvariable=self.v_inst, values=self._inst_labels(), width=30, state="readonly")
+        W["inst"] = inst
         inst.pack(side="left", padx=4)
         inst.bind("<<ComboboxSelected>>", lambda e: self.pick_instance())
         row2 = ttk.Frame(dev)
@@ -236,7 +237,9 @@ class App:
         W["mode_challenge"].config(text=tr("挑戰模式", "Challenge"))
         self.refresh_mode_hint()
         W["dev"].config(text=tr("模擬器", "Emulator"))
-        W["inst_lbl"].config(text=tr("BlueStacks：", "BlueStacks:"))
+        W["inst_lbl"].config(text=tr("模擬器：", "Emulator:"))
+        W["inst"].config(values=self._inst_labels())
+        self.v_inst.set(self._inst_label_for(self.v_serial.get().strip()))
         W["serial_lbl"].config(text=tr("ADB 位址：", "ADB address:"))
         W["test"].config(text=tr("測試連線", "Test connection"))
         W["adb"].config(text=tr("開啟 ADB", "Turn on ADB"))
@@ -251,17 +254,10 @@ class App:
 
     def refresh_adb_hint(self) -> None:
         try:
-            import bluestacks
-            on = bluestacks.adb_enabled()
-        except Exception:
-            on = None
-        if on is None:
-            self.v_adb.set(tr("找不到 BlueStacks 5 的設定檔；其他模擬器請自己打開 ADB 再填位址。",
-                              "BlueStacks 5 settings not found. For other emulators, turn on ADB yourself and enter the address."))
-        elif on:
-            self.v_adb.set(tr("BlueStacks 的 ADB：已開啟", "BlueStacks ADB: on"))
-        else:
-            self.v_adb.set(tr("BlueStacks 的 ADB：關閉中 → 按「開啟 ADB」", "BlueStacks ADB: off → press “Turn on ADB”"))
+            import emulators
+            self.v_adb.set(emulators.adb_status_text(emulators.selected(self.v_serial.get().strip(), self.instances)))
+        except Exception:  # noqa: BLE001
+            self.v_adb.set("")
 
     def refresh_mode_hint(self) -> None:
         if self.v_mode.get() == "challenge":
@@ -294,8 +290,9 @@ class App:
     def pick_instance(self) -> None:
         label = self.v_inst.get()
         for i in self.instances:
-            if label == f"{i.name}  ({i.serial})":
+            if label == i.label:
                 self.v_serial.set(i.serial)
+        self.refresh_adb_hint()
 
     # ------------------------------------------------------------ 記錄
     def log(self, msg: str) -> None:
@@ -352,35 +349,30 @@ class App:
                 if dev.serial != self.v_serial.get().strip():
                     self.q.put(("serial", dev.serial))
             except Exception as e:  # noqa: BLE001 — 什麼錯都要顯示給使用者
-                self.log(tr(f"連不到模擬器：{e}。請確認 BlueStacks 開著、ADB 已開啟（可按「開啟 ADB」）。",
-                            f"Can't reach the emulator: {e}. Make sure BlueStacks is running and ADB is on (try “Turn on ADB”)."))
+                self.log(tr(f"連不到模擬器：{e}。請確認模擬器（BlueStacks 或雷電）開著、ADB 已開啟（可按「開啟 ADB」）。",
+                            f"Can't reach the emulator: {e}. Make sure the emulator (BlueStacks or LDPlayer) is running and ADB is on (try “Turn on ADB”)."))
         threading.Thread(target=job, daemon=True).start()
 
     def enable_adb(self) -> None:
-        import bluestacks
-        on = bluestacks.adb_enabled()
-        if on is None:
-            messagebox.showinfo(APP_NAME, tr("找不到 BlueStacks 5 的設定檔。\n\n請在模擬器的「設定 → 進階」手動打開「Android 偵錯橋（ADB）」。",
-                                             "Couldn't find BlueStacks 5 settings.\n\nTurn on “Android Debug Bridge (ADB)” in the emulator's Settings → Advanced."))
+        import emulators
+        emu = emulators.selected(self.v_serial.get().strip(), self.instances)
+        on = emulators.adb_enabled(emu)
+        if emu is None or on is None:
+            kind = emu.kind if emu else None
+            messagebox.showinfo(APP_NAME, emulators.adb_status_text(emu) + "\n\n" + emulators.manual_hint(kind))
             return
         if on:
-            self.log(tr("BlueStacks 的 ADB 已經是開的，直接按「測試連線」即可。", "BlueStacks ADB is already on. Just press “Test connection”."))
+            self.log(tr("這台模擬器的 ADB 已經是開的，直接按「測試連線」即可。", "ADB is already on for this emulator. Just press “Test connection”."))
             return
         if self.worker:
             return
-        inst = self._inst_for_serial(self.v_serial.get().strip())
-        if bluestacks.running():
-            ok = messagebox.askyesno(APP_NAME, tr(
-                "要打開 ADB，必須先把 BlueStacks（所有多開視窗）關掉，改好設定再重新開啟。\n\n"
-                "模擬器裡正在玩的東西會被關掉。要繼續嗎？",
-                "To turn on ADB, BlueStacks (every instance) has to close, then start again with the new setting.\n\n"
-                "Anything running in the emulator will be closed. Continue?"))
-            if not ok:
-                return
+        if emulators.needs_close(emu) and not messagebox.askyesno(APP_NAME, emulators.close_warning(emu)):
+            return
+        self.v_serial.set(emu.serial)
 
         def job():
             try:
-                ok = bluestacks.enable_adb(inst.key if inst else None, log=self.log)
+                ok = emulators.enable_adb(emu, log=self.log)
             except Exception as e:  # noqa: BLE001
                 self.log(tr(f"開啟 ADB 失敗：{e}", f"Turning on ADB failed: {e}"))
                 ok = False

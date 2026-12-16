@@ -2,7 +2,7 @@
 
 **中文** | [English](#english)
 
-「趣味合合樂」的自動遊玩輔助器（Windows＋BlueStacks 5），**無限模式、挑戰模式都能玩**（開始前在面板上選）。
+「趣味合合樂」的自動遊玩輔助器（Windows＋BlueStacks 5／雷電模擬器），**無限模式、挑戰模式都能玩**（開始前在面板上選）。
 它會看模擬器畫面、認出棋盤上的每一顆球和「下一個」，決定放在哪裡再點下去，能量用完（或這一局結束）就停。
 
 ![棋盤預覽：彩色圈＝認到的球，紅線＝這一手要放的位置，黃線＝警戒線](docs/preview.png)
@@ -22,7 +22,7 @@
 
 ## 需要什麼
 - Windows 10／11
-- [BlueStacks 5](https://www.bluestacks.com/)，遊戲解析度建議 1280×720（其他 16:9 會自動換算，但沒測過）
+- [BlueStacks 5](https://www.bluestacks.com/) 或[雷電模擬器](https://www.ldplayer.tw/)（LDPlayer 9／14），遊戲解析度建議 1280×720（其他 16:9 會自動換算；雷電 1600×900 測過連線與認畫面）
 - [Python 3.9 以上](https://www.python.org/downloads/)（安裝時勾選 **Add Python to PATH**）
 
 ## 安裝
@@ -32,10 +32,10 @@
    - 也可以直接在資料夾裡執行 `python app.py`。
 
 ## 授權 ADB（第一次要做一次）
-輔助器是透過 **ADB（Android 偵錯橋）** 看畫面和點擊的，BlueStacks 預設是關的。兩種方法擇一：
+輔助器是透過 **ADB（Android 偵錯橋）** 看畫面和點擊的，BlueStacks／雷電預設都是關的。BlueStacks 照下面兩種方法擇一；雷電見下面「用雷電模擬器」。
 
 ### 方法 A：讓輔助器幫你開（最簡單）
-1. 開啟輔助器，面板上「BlueStacks 的 ADB」如果顯示「關閉中」，按 **「開啟 ADB」**。
+1. 開啟輔助器，在「模擬器」下拉選單選你的 BlueStacks；下面如果顯示「BlueStacks 的 ADB：關閉中」，按 **「開啟 ADB」**。
 2. 如果 BlueStacks 開著，會先問你要不要關掉——**模擬器裡正在玩的東西會被關掉**，確定後輔助器會：
    關閉 BlueStacks → 把設定檔 `C:\ProgramData\BlueStacks_nxt\bluestacks.conf` 裡的 `bst.enable_adb_access` 改成 `"1"`（改之前自動備份成 `bluestacks.conf.bak-時間`）→ 重新開啟你選的那個模擬器。
 3. 模擬器開好後按 **「測試連線」**，看到「連線成功」就完成了。
@@ -48,7 +48,15 @@
 3. 回到輔助器按 **「測試連線」**。
 
 不用另外安裝 adb：輔助器會自動使用 BlueStacks 附的 `HD-Adb.exe`。
-**多開**：面板上的「BlueStacks」下拉選單會列出每一個模擬器和它的 ADB 位址（「1」通常是 `127.0.0.1:5555`、「2」是 `127.0.0.1:5565`），選你玩遊戲的那一個。
+**多開**：面板上的「模擬器」下拉選單會列出每一個 BlueStacks 和雷電模擬器和它的 ADB 位址（BlueStacks「1」通常是 `127.0.0.1:5555`、「2」是 `127.0.0.1:5565`；雷電第 1 台是 `127.0.0.2:5555`），選你玩遊戲的那一個。
+
+### 用雷電模擬器（LDPlayer 9／14）
+雷電也可以用，ADB 的開法跟 BlueStacks 不一樣，二選一：
+- **按面板的「開啟 ADB」**（先在「模擬器」下拉選單選雷電那台）：輔助器會關掉那台雷電 → 把 `vms\config\leidian<編號>.config` 裡的 `basicSettings.adbDebug` 改成 `1`（改之前自動備份成 `.bak-時間`）→ 重新開啟。**那台雷電裡正在玩的東西會被關掉**，其他雷電多開不受影響。
+- **自己開**：雷電右邊工具列 **⚙ 設定 → 其他設定 → ADB 調試**，選 **「開啟本地連接」** → 儲存 → 重開雷電。
+
+位址：第 1 台是 **`127.0.0.2:5555`**（多開的第 2 台 `127.0.0.2:5557`、第 3 台 `5559`…）。故意用 `127.0.0.2`，是為了跟 BlueStacks「1」的 `127.0.0.1:5555` 錯開——兩個模擬器同時開也不會連錯台；只開雷電時，預設的 `127.0.0.1:5555` 也連得到它。解析度用 16:9（1280×720 或 1600×900）。沒裝 Platform-Tools／BlueStacks 也不用另外裝 adb，會用雷電附的 `adb.exe`。
+> 雷電 14 上已實測：打開 ADB、連線、截圖、觸控格式。雷電打開「本地連接」後 ADB 埠會開在整台電腦上，在公共 Wi-Fi 等不信任的網路上，用完可以把 ADB 調試關掉。
 
 ## 使用方法
 1. 在模擬器裡進到「趣味合合樂」活動畫面（看得到左邊「挑戰模式」、右邊「無限模式」那一頁），或已經在棋盤裡也可以（會接著玩那一局）。
@@ -75,11 +83,11 @@
 | `debug\` | 輔助器停手時的畫面（回報問題時附上） |
 
 ## 常見問題
-- **「連不到模擬器」**：BlueStacks 沒開、ADB 沒打開（見上面「授權 ADB」），或多開時選錯模擬器。
+- **「連不到模擬器」**：模擬器沒開、ADB 沒打開（見上面「授權 ADB」），或多開時選錯模擬器。
 - **按開始後一直「等待畫面」然後停手**：目前不在「趣味合合樂」（英文版「Merry Merge」）的畫面。先在遊戲裡進到活動頁面。目前只認得繁體中文和英文版遊戲。
 - **分數**：策略還在改進中。實測（BlueStacks 1280×720）：挑戰模式一局 5 分鐘約 145–180 顆、3500–7300 分（最高 7294）；無限模式一管滿能量（約 110 顆）5400 分左右。同一台電腦同時開很多模擬器或遊戲時會慢一點、分數低一點。
 - **停在「能量不足」**：正常，等能量回復再按開始就會接著玩。
-- **其他模擬器**：理論上只要有 ADB、解析度 16:9 就能用（ADB 位址自己填），但只測過 BlueStacks 5。
+- **其他模擬器**：BlueStacks 5 完整測過、雷電 14 測過連線與認畫面；MuMu、夜神等理論上只要有 ADB、解析度 16:9 就能用（ADB 位址自己填），但沒測過。
 
 開發與遊戲規律紀錄見 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
@@ -88,7 +96,7 @@
 <a id="english"></a>
 # Stephen Curry Assistant (English)
 
-An auto-player for the “Merry Merge” (趣味合合樂) event, for Windows + BlueStacks 5. **It plays Endless or Challenge mode** – pick one on the panel before you start.
+An auto-player for the “Merry Merge” (趣味合合樂) event, for Windows + BlueStacks 5 / LDPlayer. **It plays Endless or Challenge mode** – pick one on the panel before you start.
 It reads the emulator screen, recognises every ball on the board and the “Next” ball, picks where to drop, taps, and stops when the energy runs out (or the game ends).
 
 - **Runs in the background** through the emulator's ADB – your mouse stays free and the emulator can be covered
@@ -106,7 +114,7 @@ It reads the emulator screen, recognises every ball on the board and the “Next
 
 ## Requirements
 - Windows 10/11
-- [BlueStacks 5](https://www.bluestacks.com/), game resolution 1280×720 recommended (other 16:9 sizes are scaled but untested)
+- [BlueStacks 5](https://www.bluestacks.com/) or [LDPlayer](https://www.ldplayer.net/) (9 / 14), game resolution 1280×720 recommended (other 16:9 sizes are scaled; LDPlayer at 1600×900 tested for connection and screen reading)
 - [Python 3.9+](https://www.python.org/downloads/) (tick **Add Python to PATH** when installing)
 
 ## Install
@@ -116,10 +124,10 @@ It reads the emulator screen, recognises every ball on the board and the “Next
    - Or run `python app.py` in the folder.
 
 ## Allow ADB (once)
-The app sees and taps through **ADB (Android Debug Bridge)**, which BlueStacks turns off by default. Pick one:
+The app sees and taps through **ADB (Android Debug Bridge)**, which BlueStacks and LDPlayer turn off by default. For BlueStacks pick one of the options below; for LDPlayer see “Using LDPlayer”.
 
 ### Option A: let the app turn it on
-1. If the panel says “BlueStacks ADB: off”, press **“Turn on ADB”**.
+1. Pick your BlueStacks in the “Emulator” drop-down. If it says “BlueStacks ADB: off”, press **“Turn on ADB”**.
 2. If BlueStacks is running it asks first – **whatever is running in the emulator will be closed**. Then it
    closes BlueStacks → sets `bst.enable_adb_access` to `"1"` in `C:\ProgramData\BlueStacks_nxt\bluestacks.conf` (backed up first as `bluestacks.conf.bak-<time>`) → starts the selected instance again.
 3. When the emulator is up, press **“Test connection”**.
@@ -132,7 +140,15 @@ The app sees and taps through **ADB (Android Debug Bridge)**, which BlueStacks t
 3. Press **“Test connection”** in the app.
 
 No separate adb install is needed: the app uses BlueStacks' own `HD-Adb.exe`.
-**Several instances**: the “BlueStacks” drop-down lists every instance with its ADB address (“1” is usually `127.0.0.1:5555`, “2” is `127.0.0.1:5565`). Pick the one running the game.
+**Several instances**: the “Emulator” drop-down lists every BlueStacks and LDPlayer instance with its ADB address (BlueStacks “1” is usually `127.0.0.1:5555`, “2” is `127.0.0.1:5565`; the first LDPlayer is `127.0.0.2:5555`). Pick the one running the game.
+
+### Using LDPlayer (LDPlayer 9 / 14)
+LDPlayer works too. Its ADB switch is different from BlueStacks'; pick one:
+- **Press “Turn on ADB” on the panel** (pick the LDPlayer instance in the “Emulator” drop-down first): the app closes that LDPlayer instance → sets `basicSettings.adbDebug` to `1` in `vms\config\leidian<number>.config` (backed up first as `.bak-<time>`) → starts it again. **Whatever is running in that instance will be closed**; other LDPlayer instances are not touched.
+- **Do it yourself**: LDPlayer right toolbar **⚙ Settings → Other settings → ADB debugging**, choose **“Open local connection”** → save → restart LDPlayer.
+
+Address: the first instance is **`127.0.0.2:5555`** (second `127.0.0.2:5557`, third `5559`, …). `127.0.0.2` is used on purpose so it never collides with BlueStacks “1” at `127.0.0.1:5555` – both emulators can run at the same time; with only LDPlayer running, the default `127.0.0.1:5555` reaches it too. Use a 16:9 resolution (1280×720 or 1600×900). No separate adb install needed: without Platform-Tools/BlueStacks it uses LDPlayer's own `adb.exe`.
+> Tested on LDPlayer 14: turning ADB on, connecting, screenshots and the touch format. With “local connection” on, LDPlayer opens its ADB port on the whole PC; on untrusted networks (public Wi-Fi) you can turn ADB debugging off when you're done.
 
 ## How to use
 1. In the emulator, open the Merry Merge event screen (the page with “Challenge Mode” on the left and “Endless Mode” on the right). Being on a board already is fine too (it carries on with that game).
@@ -157,9 +173,9 @@ Press **“Check for updates”** on the panel. If there is a new version it sho
 | `debug\` | Screen at the moment the app stopped by itself (attach when reporting a problem) |
 
 ## Troubleshooting
-- **“Can't reach the emulator”**: BlueStacks isn't running, ADB is off (see “Allow ADB”), or the wrong instance is selected.
+- **“Can't reach the emulator”**: the emulator isn't running, ADB is off (see “Allow ADB”), or the wrong instance is selected.
 - **Keeps “waiting for screen” and stops**: you're not on the Merry Merge screens. Open the event page in the game first. Only the English and Traditional Chinese game are recognised.
 - **Scores**: the strategy is still improving. Measured (BlueStacks 1280×720): Challenge mode about 145–180 drops and 3,500–7,300 points per 5-minute game (best 7,294); Endless mode about 5,400 points per full energy bar (~110 drops). A busy PC (many emulators or games at once) is a bit slower and scores a bit lower.
-- **Other emulators**: anything with ADB and a 16:9 screen should work in theory (type the ADB address), but only BlueStacks 5 has been tested.
+- **Other emulators**: BlueStacks 5 is fully tested and LDPlayer 14 is tested for connection and screen reading; MuMu, Nox and others should work in theory with ADB and a 16:9 screen (type the ADB address), but are untested.
 
 Developer notes and game rules: [DEVELOPMENT.md](DEVELOPMENT.md) (Chinese).

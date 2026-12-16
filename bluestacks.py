@@ -1,4 +1,6 @@
-"""BlueStacks 5 的設定檔：列出有哪些模擬器（多開）、各自的 ADB 埠、ADB 有沒有打開，以及「一鍵打開 ADB」。
+"""（五個遊戲輔助器共用這份，正本在 Stephen-Curry-Assistant，改了要同步。）
+
+BlueStacks 5 的設定檔：列出有哪些模擬器（多開）、各自的 ADB 埠、ADB 有沒有打開，以及「一鍵打開 ADB」。
 
 BlueStacks 的「設定 → 進階 → Android 偵錯橋（ADB）」其實就是設定檔
 C:\\ProgramData\\BlueStacks_nxt\\bluestacks.conf 裡的一行 `bst.enable_adb_access="1"`（所有多開共用一個開關）。
@@ -99,6 +101,15 @@ def write_adb_enabled(path: str = CONF_PATH, now: Optional[float] = None) -> str
     return backup
 
 
+def tr(zh: str, en: str) -> str:
+    """中英二選一（看 i18n.LANG）。各專案 i18n.tr 的寫法不一樣（有的查表），這裡不靠它。"""
+    try:
+        import i18n
+    except ImportError:
+        return zh
+    return en if getattr(i18n, "LANG", "zh") == "en" else zh
+
+
 # ---------------------------------------------------------------- 行程
 def _tasklist() -> str:
     try:
@@ -158,11 +169,6 @@ def launch(instance_key: str) -> bool:
 def enable_adb(instance_key: Optional[str], log: Callable[[str], None] = print,
                path: str = CONF_PATH) -> bool:
     """一鍵打開 ADB：關 BlueStacks → 改設定（有備份）→ 重開原本那個模擬器。回傳是否成功。"""
-    try:
-        from i18n import tr
-    except ImportError:                    # 沒有中英切換的專案（寶石排序）只用中文
-        def tr(zh: str, en: str) -> str:
-            return zh
     if adb_enabled(path):
         log(tr("ADB 本來就是開的。", "ADB is already on."))
         return True
