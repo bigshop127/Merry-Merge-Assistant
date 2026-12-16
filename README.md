@@ -8,6 +8,7 @@
 ![棋盤預覽：彩色圈＝認到的球，紅線＝這一手要放的位置，黃線＝警戒線](docs/preview.png)
 
 - **背景操控**：透過模擬器的 ADB 操作，不搶你的滑鼠；模擬器被別的視窗蓋住也照跑
+- **放球演算法**：認出棋盤上每一顆球，對每個位置算「會不會合成、會不會壓住小球、會堆多高」，再把「下一個」也算進來做兩步預判；**後期**（球堆到離警戒線不遠時）會等盤面停穩再放、改成保守往低處放，避免疊到警戒線提早結束。電腦很忙時也跑得動（v1.4.2 起認棋盤快約 3 倍）
 - **選模式**：面板上「模式：無限模式／挑戰模式」（預設無限模式，會記住上次的選擇）
   - 無限模式：從右邊「無限模式」進遊戲，每顆扣能量，能量用完就停
   - 挑戰模式：從左邊「挑戰模式」進遊戲，每局 5 分鐘、不耗能量，結算後照設定的局數「再來一次」
@@ -76,7 +77,7 @@
 ## 常見問題
 - **「連不到模擬器」**：BlueStacks 沒開、ADB 沒打開（見上面「授權 ADB」），或多開時選錯模擬器。
 - **按開始後一直「等待畫面」然後停手**：目前不在「趣味合合樂」（英文版「Merry Merge」）的畫面。先在遊戲裡進到活動頁面。目前只認得繁體中文和英文版遊戲。
-- **分數**：策略還在改進中（實測一管滿能量約 110 顆、5400 分左右）。
+- **分數**：策略還在改進中。實測（BlueStacks 1280×720）：挑戰模式一局 5 分鐘約 145–180 顆、3500–7300 分（最高 7294）；無限模式一管滿能量（約 110 顆）5400 分左右。同一台電腦同時開很多模擬器或遊戲時會慢一點、分數低一點。
 - **停在「能量不足」**：正常，等能量回復再按開始就會接著玩。
 - **其他模擬器**：理論上只要有 ADB、解析度 16:9 就能用（ADB 位址自己填），但只測過 BlueStacks 5。
 
@@ -91,6 +92,7 @@ An auto-player for the “Merry Merge” (趣味合合樂) event, for Windows + 
 It reads the emulator screen, recognises every ball on the board and the “Next” ball, picks where to drop, taps, and stops when the energy runs out (or the game ends).
 
 - **Runs in the background** through the emulator's ADB – your mouse stays free and the emulator can be covered
+- **Drop algorithm**: it recognises every ball on the board and scores each position (will it merge, will it bury a smaller ball, how high will the pile get), with a two-step look-ahead using the “Next” ball. **Late in a game** (pile close to the warning line) it waits for the board to settle and plays safe, low drops so the game doesn't end early at the line. Still quick on a busy PC (board recognition ~3× faster since v1.4.2)
 - **Choose the mode**: “Mode: Endless / Challenge” on the panel (Endless by default; your last choice is remembered)
   - Endless: enters via “Endless Mode” on the right; each drop costs energy and it stops when the energy runs out
   - Challenge: enters via “Challenge Mode” on the left; 5-minute games, no energy, and it presses “Play again” until your number of games is reached
@@ -157,6 +159,7 @@ Press **“Check for updates”** on the panel. If there is a new version it sho
 ## Troubleshooting
 - **“Can't reach the emulator”**: BlueStacks isn't running, ADB is off (see “Allow ADB”), or the wrong instance is selected.
 - **Keeps “waiting for screen” and stops**: you're not on the Merry Merge screens. Open the event page in the game first. Only the English and Traditional Chinese game are recognised.
+- **Scores**: the strategy is still improving. Measured (BlueStacks 1280×720): Challenge mode about 145–180 drops and 3,500–7,300 points per 5-minute game (best 7,294); Endless mode about 5,400 points per full energy bar (~110 drops). A busy PC (many emulators or games at once) is a bit slower and scores a bit lower.
 - **Other emulators**: anything with ADB and a 16:9 screen should work in theory (type the ADB address), but only BlueStacks 5 has been tested.
 
 Developer notes and game rules: [DEVELOPMENT.md](DEVELOPMENT.md) (Chinese).

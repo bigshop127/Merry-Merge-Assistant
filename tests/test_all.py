@@ -135,8 +135,22 @@ class StrategyTest(unittest.TestCase):
     def test_is_late(self):
         self.assertFalse(strategy.is_late([]))
         self.assertFalse(strategy.is_late([self.B(3, 600, vision.FLOOR - 57)]))
-        self.assertTrue(strategy.is_late([self.B(0, 600, vision.WARN_LINE + 100)]))   # 球頂離警戒線 63px
+        self.assertFalse(strategy.is_late([self.B(0, 600, vision.WARN_LINE + 100)]))  # 懸空（還在掉）不算
+        tower = [self.B(5, 600, vision.FLOOR - 70), self.B(5, 600, vision.FLOOR - 210), self.B(5, 600, vision.FLOOR - 350)]
+        self.assertTrue(strategy.is_late(tower))                                       # 疊起來：球頂 y≈262
         self.assertTrue(strategy.is_late(vision.BallDetector().detect(frame("play_mid"))))   # 實機盤面：球頂 y≈144
+
+    def test_falling_ball_does_not_make_it_late(self):
+        # v1.5.1：12/16 實機截圖，襪子還在半空中掉（500,198）。全部的球算最高點會被誤判成後期
+        balls = vision.BallDetector().detect(frame("play_falling"))
+        self.assertLess(strategy.highest_point(balls), vision.WARN_LINE + strategy.LATE_MARGIN)
+        rest = strategy.resting(balls)
+        self.assertEqual(len(rest), len(balls) - 1)
+        self.assertFalse(any(abs(b.x - 500) < 10 and abs(b.y - 198) < 10 for b in rest))
+        self.assertFalse(strategy.is_late(balls))
+        for n in ("play_mid", "play_full", "play_end"):                  # 停穩的盤面：每顆都算撐著
+            bs = vision.BallDetector().detect(frame(n))
+            self.assertEqual(len(strategy.resting(bs)), len(bs), n)
 
     def test_same_board(self):
         a = [self.B(0, 400, 600), self.B(3, 700, 500)]

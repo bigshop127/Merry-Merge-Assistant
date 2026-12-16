@@ -110,9 +110,20 @@ def highest_point(balls: Sequence[Ball]) -> float:
     return min((b.y - b.r for b in balls), default=float(FLOOR))
 
 
+def resting(balls: Sequence[Ball], gap: float = 8.0, floor_gap: float = 20.0) -> List[Ball]:
+    """有東西撐著的球（碰到地板，或靠在下面另一顆球上）。半空中還在掉的球不算。"""
+    out = []
+    for b in balls:
+        if b.y + b.r >= FLOOR - floor_gap or any(
+                o is not b and o.y > b.y and math.hypot(b.x - o.x, b.y - o.y) <= b.r + o.r + gap for o in balls):
+            out.append(b)
+    return out
+
+
 def is_late(balls: Sequence[Ball]) -> bool:
-    """後期＝盤面最高點離警戒線不到 LATE_MARGIN。"""
-    return highest_point(balls) < WARN_LINE + LATE_MARGIN
+    """後期＝盤面最高點離警戒線不到 LATE_MARGIN。只看撐著的球：v1.5.0 實機 77% 的「等停穩」
+    是被半空中還在掉的球觸發的（每局白等約 50 秒），v1.5.1 起不算它們。"""
+    return highest_point(resting(balls)) < WARN_LINE + LATE_MARGIN
 
 
 def same_board(a: Sequence[Ball], b: Sequence[Ball], tol: float = SETTLE_TOL) -> bool:
