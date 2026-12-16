@@ -48,6 +48,7 @@ NO_ENERGY_AFTER = 5.0          # 連續點了都沒反應超過這麼久＝能�
 NO_RESPONSE_MIN_TAPS = 3       # 而且至少要連續這麼多次沒點到（12/16：只沒點到 1 次＋adb 斷線 10 秒被誤判停手）
                                # （實機：合成動畫時遊戲會鎖輸入約 1 秒，常連續 2 次沒點到，不能 3 次就停）
 NO_BALL_TIMEOUT = 15.0         # 遊戲中這麼久都沒有新球＝不對勁，停手
+LATE_SETTLE_MAX = 3.0          # 後期：放球後最多等這麼久讓盤面停穩（連鎖合完、球不滾了）再認棋盤決定位置
 UNKNOWN_TIMEOUT = 20.0         # 認不出的畫面持續這麼久就停手
 UNLOCK_MAX_GAMES = 5           # 打這麼多局挑戰模式還沒解鎖無限模式就停手（正常 1 局就夠）
 ADB_RETRIES = 5
@@ -243,6 +244,12 @@ class Bot:
             if st == "result":
                 if game is not None:
                     game.end = vision.end_reason(img)
+                    for _ in range(4):                        # 結算框還在淡入、字還沒出來：等一下再看（12/16 實機）
+                        if game.end != "?":
+                            break
+                        self.sleep(0.5)
+                        img = self.grab()
+                        game.end = vision.end_reason(img)
                     self.status.games_done += 1
                     saved = self._save(self.results_dir, img, "result")
                     why = {"timeout": tr("時間到", "time up"), "line": tr("到達警戒線", "hit the warning line")}.get(game.end, "?")
@@ -346,6 +353,7 @@ class Bot:
         pre: Optional[List[vision.Ball]] = None
         pre_t = 0.0
         waiting_since = self.now()
+        settle_ref: Optional[List[vision.Ball]] = None   # 後期：上一次認到的盤面，用來判斷停穩了沒
         while True:
             if self.stop.is_set():
                 raise StopRequested()
@@ -402,8 +410,19 @@ class Bot:
                 balls = pre
             else:
                 balls = self.det.detect(img)
-            x, _ = strategy.choose(cur, nxt if e2 <= vision.SLOT_MAX_DIST else None, balls)
-            self._trace("tap", cur, int(x))
+            late = strategy.is_late(balls)
+            if late and ignored == 0 and self.now() - last_tap < LATE_SETTLE_MAX:
+                # 後期放慢（12/16 使用者選定）：連續兩次認到的盤面一樣才放；
+                # 也順便避開「半空中還在掉的球被當成停在那裡」
+                ref = settle_ref if settle_ref is not None else (pre if pre is not balls else None)
+                if ref is None or not strategy.same_board(ref, balls):
+                    self._trace("settle", len(balls), f"{strategy.highest_point(balls):.0f}")
+                    settle_ref, pre = balls, None
+                    self.sleep(0.1)
+                    continue
+            x, _ = strategy.choose(cur, nxt if e2 <= vision.SLOT_MAX_DIST else None, balls, late)
+            settle_ref = None
+            self._trace("tap", cur, int(x), f"{strategy.highest_point(balls):.0f}{'L' if late else ''}")
             self.tap(x, DROP_Y, "drop")
             last_tap = self.now()
             self._trace("tapped")

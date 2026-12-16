@@ -132,6 +132,32 @@ class StrategyTest(unittest.TestCase):
         y, hit = strategy.land(x, vision.RADIUS[2], strategy._bodies(balls))
         self.assertIn(2, [h[0] for h in hit])                       # 落點會碰到那顆鈴鐺
 
+    def test_is_late(self):
+        self.assertFalse(strategy.is_late([]))
+        self.assertFalse(strategy.is_late([self.B(3, 600, vision.FLOOR - 57)]))
+        self.assertTrue(strategy.is_late([self.B(0, 600, vision.WARN_LINE + 100)]))   # 球頂離警戒線 63px
+        self.assertTrue(strategy.is_late(vision.BallDetector().detect(frame("play_mid"))))   # 實機盤面：球頂 y≈144
+
+    def test_same_board(self):
+        a = [self.B(0, 400, 600), self.B(3, 700, 500)]
+        self.assertTrue(strategy.same_board(a, list(reversed(a))))
+        self.assertTrue(strategy.same_board(a, [self.B(0, 403, 597), self.B(3, 700, 504)]))   # 認球的小抖動
+        self.assertFalse(strategy.same_board(a, [self.B(0, 400, 620), self.B(3, 700, 500)]))  # 還在滾／掉
+        self.assertFalse(strategy.same_board(a, a[:1]))                                       # 剛合成、少一顆
+        self.assertFalse(strategy.same_board(a, [self.B(1, 400, 600), self.B(3, 700, 500)]))
+
+    def test_late_mode_keeps_away_from_line(self):
+        # 左邊疊得很高（球頂離警戒線約 60px），右邊還是空的：後期不能再往高處放
+        tower = [self.B(5, 420, vision.FLOOR - 70), self.B(5, 420, vision.FLOOR - 210),
+                 self.B(5, 420, vision.FLOOR - 350), self.B(4, 440, vision.FLOOR - 480)]
+        for t in range(vision.DROPPABLE):
+            xl, _ = strategy.choose(t, None, tower, late=True)
+            xe, _ = strategy.choose(t, None, tower, late=False)
+            yl, _ = strategy.land(xl, vision.RADIUS[t], strategy._bodies(tower))
+            ye, _ = strategy.land(xe, vision.RADIUS[t], strategy._bodies(tower))
+            self.assertGreaterEqual(yl - vision.RADIUS[t], vision.WARN_LINE + strategy.LATE_DANGER_MARGIN, t)
+            self.assertGreaterEqual(yl, ye - 1, t)                     # 後期落點不會比平常高
+
     def test_stays_inside_board(self):
         for t in range(vision.DROPPABLE):
             x, _ = strategy.choose(t, 0, [])
@@ -165,7 +191,7 @@ class FakeDevice:
     """假模擬器：照遊戲規則換畫面。放球後頂端空 1.25 秒才出下一顆；放滿 drops_per_game 顆就結算。"""
 
     def __init__(self, clock, start="menu", drops_per_game=4, ignore_first_drop=False, adb_failures=0, energy=None,
-                 locked_games=0, outage_after_ignore=0):
+                 locked_games=0, outage_after_ignore=0, play_frame="play_start", fading_result=0):
         self.clock = clock
         self.state = start
         self.drops = 0
@@ -182,6 +208,9 @@ class FakeDevice:
         self.challenge_games = 0
         self.F = {n: frame(n) for n in ("menu", "menu_en_locked", "play_start", "cooldown", "result_timeout",
                                         "confirm", "no_energy")}
+        self.F["play_start"] = frame(play_frame)
+        self.fading_result = fading_result               # 結算框淡入中（字還沒出來）的截圖要給幾次
+        self.F["result_fading"] = frame("result_fading")          # 遊戲中（頂端有球）的畫面；play_mid＝後期盤面
 
     def screenshot(self):
         self.clock.t += 0.15
@@ -193,6 +222,9 @@ class FakeDevice:
         if self.state == "playing":
             return self.F["cooldown"] if self.clock.t < self.empty_until else self.F["play_start"]
         if self.state == "result":
+            if self.fading_result > 0:
+                self.fading_result -= 1
+                return self.F["result_fading"]
             return self.F["result_timeout"]
         if self.state == "confirm":
             return self.F["confirm"]
@@ -465,6 +497,32 @@ class ChallengeModeTest(unittest.TestCase):
         self.assertEqual(b.run(), "done")
         self.assertEqual(b.records[0].moves, 5)                         # 被忽略那下＋4 顆
         self.assertTrue(any("沒點到" in m for m in logs))
+
+    def test_late_board_waits_until_settled(self):
+        # v1.5.0 後期放慢：盤面接近警戒線時，連續兩次認到一樣的盤面才放球
+        c = FakeClock()
+        dev = FakeDevice(c, start="playing", play_frame="play_mid")
+        b, _ = make_bot(dev, c, mode="challenge")
+        calls = []
+        orig = strategy.same_board
+        strategy.same_board = lambda a, bb, tol=strategy.SETTLE_TOL: calls.append(1) or orig(a, bb, tol)
+        try:
+            self.assertEqual(b.run(), "done")
+        finally:
+            strategy.same_board = orig
+        self.assertEqual(b.records[0].moves, 4)
+        self.assertGreaterEqual(len(calls), 3)                          # 第 2 顆起每顆都比對過盤面
+
+    def test_result_fading_in_waits_for_end_reason(self):
+        # 12/16 實機：結算框剛淡入時字還沒出來，結束原因被記成「?」
+        self.assertEqual(vision.screen_state(frame("result_fading")), "result")
+        self.assertEqual(vision.end_reason(frame("result_fading")), "?")
+        c = FakeClock()
+        dev = FakeDevice(c, start="playing", fading_result=2)
+        b, logs = make_bot(dev, c, mode="challenge")
+        self.assertEqual(b.run(), "done")
+        self.assertEqual(b.records[0].end, "timeout")
+        self.assertTrue(any("時間到" in m for m in logs))
 
     def test_bad_mode(self):
         c = FakeClock()
