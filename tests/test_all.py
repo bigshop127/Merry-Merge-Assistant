@@ -165,7 +165,7 @@ class FakeDevice:
     """假模擬器：照遊戲規則換畫面。放球後頂端空 1.25 秒才出下一顆；放滿 drops_per_game 顆就結算。"""
 
     def __init__(self, clock, start="menu", drops_per_game=4, ignore_first_drop=False, adb_failures=0, energy=None,
-                 locked_games=0):
+                 locked_games=0, outage_after_ignore=0):
         self.clock = clock
         self.state = start
         self.drops = 0
@@ -173,6 +173,7 @@ class FakeDevice:
         self.empty_until = -1.0
         self.ignore_first_drop = ignore_first_drop
         self.adb_failures = adb_failures
+        self.outage_after_ignore = outage_after_ignore   # 第一顆被忽略後，接著 adb 斷幾次（12/16 實機：截圖逾時 8 秒）
         self.energy = energy                             # 無限模式：每放一顆扣 1（None＝不限）
         self.taps = []
         self.energy_popup = False                        # True＝能量用完時像實機一樣跳「能量不足！」框
@@ -215,6 +216,7 @@ class FakeDevice:
         elif self.state == "playing" and y == botmod.DROP_Y:
             if self.ignore_first_drop:
                 self.ignore_first_drop = False
+                self.adb_failures += self.outage_after_ignore
                 return
             if self.clock.t < self.empty_until + 0.15:
                 return                                   # 冷卻中、或新球剛出現 0.15 秒內點了沒用（實機觀察到的）
@@ -454,6 +456,15 @@ class ChallengeModeTest(unittest.TestCase):
         b, logs = make_bot(dev, c, mode="challenge")
         self.assertEqual(b.run(), "no_response")
         self.assertFalse(any("能量" in m for m in logs))
+
+    def test_adb_outage_after_one_miss_is_not_no_response(self):
+        # 12/16 實機第 9 局：沒點到 1 次 → 接著截圖逾時斷了約 10 秒 → 接回來後被誤判成「點了都沒反應」停手
+        c = FakeClock()
+        dev = FakeDevice(c, start="playing", ignore_first_drop=True, outage_after_ignore=2)
+        b, logs = make_bot(dev, c, mode="challenge")
+        self.assertEqual(b.run(), "done")
+        self.assertEqual(b.records[0].moves, 5)                         # 被忽略那下＋4 顆
+        self.assertTrue(any("沒點到" in m for m in logs))
 
     def test_bad_mode(self):
         c = FakeClock()

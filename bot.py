@@ -45,6 +45,7 @@ PREDETECT_AFTER = 0.8          # 放球後過這麼久就先認棋盤（等出�
 PREDETECT_MAX_AGE = 0.9        # 先認好的棋盤超過這麼舊就重認
 TAP_IGNORED_AFTER = 0.5        # 放球後這麼久頂端的球都沒離開＝那一下沒點到，馬上重點
 NO_ENERGY_AFTER = 5.0          # 連續點了都沒反應超過這麼久＝能量用完（或被什麼擋住），停手
+NO_RESPONSE_MIN_TAPS = 3       # 而且至少要連續這麼多次沒點到（12/16：只沒點到 1 次＋adb 斷線 10 秒被誤判停手）
                                # （實機：合成動畫時遊戲會鎖輸入約 1 秒，常連續 2 次沒點到，不能 3 次就停）
 NO_BALL_TIMEOUT = 15.0         # 遊戲中這麼久都沒有新球＝不對勁，停手
 UNKNOWN_TIMEOUT = 20.0         # 認不出的畫面持續這麼久就停手
@@ -375,7 +376,7 @@ class Bot:
                 ignored += 1
                 if ignored == 1:
                     first_ignored = last_tap
-                if self.now() - first_ignored >= NO_ENERGY_AFTER:
+                if ignored >= NO_RESPONSE_MIN_TAPS and self.now() - first_ignored >= NO_ENERGY_AFTER:
                     self._save(self.debug_dir, img, "no_energy")
                     if self.mode == "challenge":
                         self.log(tr(f"連續 {ignored} 次點了都沒反應，可能被什麼擋住了，先停手。",
