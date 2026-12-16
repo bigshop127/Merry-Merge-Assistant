@@ -94,6 +94,25 @@ class VisionTest(unittest.TestCase):
         for t in (6, 7, 8):                                                 # 花圈、雪花餅乾、薑餅人
             self.assertIn(t, tiers)
 
+    def test_min_filter_matches_window_min(self):
+        # 12/16 加速：分兩次取最小值，要跟一次取整個 7×7 方塊的結果一模一樣（含邊緣）
+        rng = np.random.default_rng(1)
+        for shape in ((328, 303), (5, 9), (1, 1)):
+            d = rng.random(shape)
+            padded = np.pad(d, 3, mode="edge")
+            ref = np.lib.stride_tricks.sliding_window_view(padded, (7, 7)).min(axis=(-1, -2))
+            self.assertTrue(np.array_equal(vision._min_filter(d, 3), ref), shape)
+
+    def test_fft_size_is_smooth(self):
+        self.assertEqual(vision._fft_size(421), 432)
+        self.assertEqual(vision._fft_size(396), 400)
+        for n in self.det.shape:
+            m = n
+            for f in (2, 3, 5):
+                while m % f == 0:
+                    m //= f
+            self.assertEqual(m, 1, n)
+
     def test_detect_is_fast_enough(self):
         import time
         img = frame("play_full")

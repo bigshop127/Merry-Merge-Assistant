@@ -155,15 +155,41 @@ def _disk(r: float, inner: float = 0.0) -> np.ndarray:
     return k / k.sum()
 
 
+def _fft_size(n: int) -> int:
+    """>= n 的最小「只含 2、3、5 因數」的數（FFT 在這種長度最快）。"""
+    while True:
+        m = n
+        for f in (2, 3, 5):
+            while m % f == 0:
+                m //= f
+        if m == 1:
+            return n
+        n += 1
+
+
+def _min_filter(d: np.ndarray, p: int) -> np.ndarray:
+    """(2p+1)×(2p+1) 鄰域最小值（邊緣用最近的值補）。先橫後直分兩次做，結果跟一次取整個方塊一樣，快 10 倍以上。"""
+    padded = np.pad(d, p, mode="edge")
+    H, W = d.shape
+    rows = padded[:, 0:W]
+    for i in range(1, 2 * p + 1):
+        rows = np.minimum(rows, padded[:, i:i + W])
+    out = rows[0:H]
+    for i in range(1, 2 * p + 1):
+        out = np.minimum(out, rows[i:i + H])
+    return out
+
+
 class BallDetector:
-    """棋盤大小固定，所以每一階的圓盤／外環卷積核的 FFT 只算一次。一張圖約 0.2–0.3 秒。"""
+    """棋盤大小固定，所以每一階的圓盤／外環卷積核的 FFT 只算一次。一張圖約 0.2 秒（12/16 加速前 0.55 秒；電腦滿載時 1.3 秒→約 0.4 秒）。"""
 
     def __init__(self) -> None:
         x0, y0, x1, y1 = BOARD
         self.W = int((x1 - x0) * SCALE)
         self.H = int((y1 - y0) * SCALE)
         self.pad = int(np.ceil(max(RADIUS) * SCALE)) + 1
-        self.shape = (self.H + 2 * self.pad + 1, self.W + 2 * self.pad + 1)
+        # FFT 尺寸取「只含 2、3、5 因數」的長度：原本 421×396 的 421 是質數，FFT 特別慢（12/16 實測慢約 35%）
+        self.shape = (_fft_size(self.H + 2 * self.pad + 1), _fft_size(self.W + 2 * self.pad + 1))
         self.kernels = []
         for r in RADIUS:
             rs = r * SCALE
@@ -193,8 +219,7 @@ class BallDetector:
             d = np.linalg.norm(np.stack(feats, -1) - COLORS[t], axis=-1)
             # 7×7 鄰域內的最小值＝候選中心
             p = 3
-            padded = np.pad(d, p, mode="edge")
-            win = np.lib.stride_tricks.sliding_window_view(padded, (2 * p + 1, 2 * p + 1)).min(axis=(-1, -2))
+            win = _min_filter(d, p)
             ys, xs = np.nonzero((d < BALL_MAX_DIST) & (d <= win))
             for y, x in zip(ys, xs):
                 cands.append((float(d[y, x]), t, float(x), float(y)))
