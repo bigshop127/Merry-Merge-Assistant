@@ -22,7 +22,7 @@
 
 ## 需要什麼
 - Windows 10／11
-- [BlueStacks 5](https://www.bluestacks.com/) 或[雷電模擬器](https://www.ldplayer.tw/)（LDPlayer 9／14），遊戲解析度建議 1280×720（其他 16:9 會自動換算；雷電 1600×900 測過連線與認畫面）
+- [BlueStacks 5](https://www.bluestacks.com/) 或[雷電模擬器](https://www.ldplayer.tw/)（LDPlayer 9／14），遊戲解析度建議 1280×720（其他 16:9 會自動換算；雷電 1600×900 中英文版遊戲都整局實測過）
 - [Python 3.9 以上](https://www.python.org/downloads/)（安裝時勾選 **Add Python to PATH**）
 
 ## 安裝
@@ -56,10 +56,10 @@
 - **自己開**：雷電右邊工具列 **⚙ 設定 → 其他設定 → ADB 調試**，選 **「開啟本地連接」** → 儲存 → 重開雷電。
 
 位址：第 1 台是 **`127.0.0.2:5555`**（多開的第 2 台 `127.0.0.2:5557`、第 3 台 `5559`…）。故意用 `127.0.0.2`，是為了跟 BlueStacks「1」的 `127.0.0.1:5555` 錯開——兩個模擬器同時開也不會連錯台；只開雷電時，預設的 `127.0.0.1:5555` 也連得到它。解析度用 16:9（1280×720 或 1600×900）。沒裝 Platform-Tools／BlueStacks 也不用另外裝 adb，會用雷電附的 `adb.exe`。
-> 雷電 14 上已實測：打開 ADB、連線、截圖、觸控格式。雷電打開「本地連接」後 ADB 埠會開在整台電腦上，在公共 Wi-Fi 等不信任的網路上，用完可以把 ADB 調試關掉。
+> 雷電 14 上已實測：打開 ADB、連線、截圖、觸控格式，中文版、英文版遊戲的無限／挑戰模式都整局跑過。雷電打開「本地連接」後 ADB 埠會開在整台電腦上，在公共 Wi-Fi 等不信任的網路上，用完可以把 ADB 調試關掉。
 
 ## 使用方法
-1. 在模擬器裡進到「趣味合合樂」活動畫面（看得到左邊「挑戰模式」、右邊「無限模式」那一頁），或已經在棋盤裡也可以：是選的那個模式就接著玩那一局；是**另一個模式**的棋盤／結算畫面，會先按左上返回→「離開遊戲」（或結算的「退出遊戲」）回活動畫面，再進選的模式（無限模式的進度遊戲會自己存）。
+1. 在模擬器裡進到「趣味合合樂」活動畫面（看得到左邊「挑戰模式」、右邊「無限模式」那一頁），或已經在棋盤裡也可以：是選的那個模式就接著玩那一局；是**另一個模式**的棋盤／結算畫面，會先按左上返回→「離開遊戲」／「不玩了」（或結算的「退出遊戲」）回活動畫面，再進選的模式（無限模式的進度遊戲會自己存；挑戰模式中途離開那一局會放棄，不扣東西）。
 2. 選「模式」：**無限模式**或**挑戰模式**；設定「玩 __ 局後停止」（預設 1）。
 3. 按 **▶ 開始**。
    - 無限模式：自己點右邊「無限模式」進遊戲、放球，能量用完（跳「能量不足！」）就關掉提示框停手；球疊到警戒線而結束時停在結算畫面。
@@ -87,7 +87,7 @@
 - **按開始後一直「等待畫面」然後停手**：目前不在「趣味合合樂」（英文版「Merry Merge」）的畫面。先在遊戲裡進到活動頁面。目前只認得繁體中文和英文版遊戲。
 - **分數**：策略還在改進中。實測（BlueStacks 1280×720）：挑戰模式一局 5 分鐘約 145–180 顆、3500–7300 分（最高 7294）；無限模式一管滿能量（約 110 顆）5400 分左右。同一台電腦同時開很多模擬器或遊戲時會慢一點、分數低一點。
 - **停在「能量不足」**：正常，等能量回復再按開始就會接著玩。
-- **其他模擬器**：BlueStacks 5 完整測過、雷電 14 測過連線與認畫面；MuMu、夜神等理論上只要有 ADB、解析度 16:9 就能用（ADB 位址自己填），但沒測過。
+- **其他模擬器**：BlueStacks 5、雷電 14 完整測過；MuMu、夜神等理論上只要有 ADB、解析度 16:9 就能用（ADB 位址自己填），但沒測過。
 
 開發與遊戲規律紀錄見 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
@@ -114,7 +114,7 @@ It reads the emulator screen, recognises every ball on the board and the “Next
 
 ## Requirements
 - Windows 10/11
-- [BlueStacks 5](https://www.bluestacks.com/) or [LDPlayer](https://www.ldplayer.net/) (9 / 14), game resolution 1280×720 recommended (other 16:9 sizes are scaled; LDPlayer at 1600×900 tested for connection and screen reading)
+- [BlueStacks 5](https://www.bluestacks.com/) or [LDPlayer](https://www.ldplayer.net/) (9 / 14), game resolution 1280×720 recommended (other 16:9 sizes are scaled; LDPlayer at 1600×900 fully tested with both the English and Chinese game)
 - [Python 3.9+](https://www.python.org/downloads/) (tick **Add Python to PATH** when installing)
 
 ## Install
@@ -148,10 +148,10 @@ LDPlayer works too. Its ADB switch is different from BlueStacks'; pick one:
 - **Do it yourself**: LDPlayer right toolbar **⚙ Settings → Other settings → ADB debugging**, choose **“Open local connection”** → save → restart LDPlayer.
 
 Address: the first instance is **`127.0.0.2:5555`** (second `127.0.0.2:5557`, third `5559`, …). `127.0.0.2` is used on purpose so it never collides with BlueStacks “1” at `127.0.0.1:5555` – both emulators can run at the same time; with only LDPlayer running, the default `127.0.0.1:5555` reaches it too. Use a 16:9 resolution (1280×720 or 1600×900). No separate adb install needed: without Platform-Tools/BlueStacks it uses LDPlayer's own `adb.exe`.
-> Tested on LDPlayer 14: turning ADB on, connecting, screenshots and the touch format. With “local connection” on, LDPlayer opens its ADB port on the whole PC; on untrusted networks (public Wi-Fi) you can turn ADB debugging off when you're done.
+> Tested on LDPlayer 14: turning ADB on, connecting, screenshots and the touch format, plus full Endless/Challenge games in both the English and Chinese game. With “local connection” on, LDPlayer opens its ADB port on the whole PC; on untrusted networks (public Wi-Fi) you can turn ADB debugging off when you're done.
 
 ## How to use
-1. In the emulator, open the Merry Merge event screen (the page with “Challenge Mode” on the left and “Endless Mode” on the right). Being on a board already is fine too: if it's the mode you picked it carries on with that game; if it's the **other** mode's board or result screen, it first taps Back → “Leave Game” (or “Exit Game” on the result screen) to get back to the event screen, then enters the mode you picked (the game saves Endless progress itself).
+1. In the emulator, open the Merry Merge event screen (the page with “Challenge Mode” on the left and “Endless Mode” on the right). Being on a board already is fine too: if it's the mode you picked it carries on with that game; if it's the **other** mode's board or result screen, it first taps Back → the red “Leave Game”/quit button (or “Exit Game” on the result screen) to get back to the event screen, then enters the mode you picked (the game saves Endless progress itself; leaving a Challenge round abandons it, which costs nothing).
 2. Pick the **Mode** (Endless or Challenge) and set “Play __ game(s), then stop” (default 1).
 3. Press **▶ Start**.
    - Endless: it taps “Endless”, plays, and stops when the energy runs out (closing the message) or on the result screen if the balls reach the warning line.
@@ -176,6 +176,6 @@ Press **“Check for updates”** on the panel. If there is a new version it sho
 - **“Can't reach the emulator”**: the emulator isn't running, ADB is off (see “Allow ADB”), or the wrong instance is selected.
 - **Keeps “waiting for screen” and stops**: you're not on the Merry Merge screens. Open the event page in the game first. Only the English and Traditional Chinese game are recognised.
 - **Scores**: the strategy is still improving. Measured (BlueStacks 1280×720): Challenge mode about 145–180 drops and 3,500–7,300 points per 5-minute game (best 7,294); Endless mode about 5,400 points per full energy bar (~110 drops). A busy PC (many emulators or games at once) is a bit slower and scores a bit lower.
-- **Other emulators**: BlueStacks 5 is fully tested and LDPlayer 14 is tested for connection and screen reading; MuMu, Nox and others should work in theory with ADB and a 16:9 screen (type the ADB address), but are untested.
+- **Other emulators**: BlueStacks 5 and LDPlayer 14 are fully tested; MuMu, Nox and others should work in theory with ADB and a 16:9 screen (type the ADB address), but are untested.
 
 Developer notes and game rules: [DEVELOPMENT.md](DEVELOPMENT.md) (Chinese).

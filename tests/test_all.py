@@ -227,6 +227,7 @@ class FakeDevice:
         self.fading_result = fading_result               # 結算框淡入中（字還沒出來）的截圖要給幾次
         self.F["result_fading"] = frame("result_fading")          # 遊戲中（頂端有球）的畫面；play_mid＝後期盤面
         self.F["leave"] = frame("leave_en")
+        self.F["leave_challenge"] = frame("leave_challenge_zh")
         # marks＝棋盤右上角照實機畫（無限模式有黃色「存檔」鈕、挑戰模式沒有）；不開就跟舊測資一樣是黑的（看不出模式）
         self.marks = marks
         self.challenge = start_challenge
@@ -252,7 +253,8 @@ class FakeDevice:
                 n += "_challenge" if self.challenge else "_endless"
             return self.F[n]
         if self.state == "leave":
-            return self.F["leave"]
+            # 實機：無限模式棋盤跳「Progress saved. Leave?」、挑戰模式棋盤跳「中途退出進度不會保存…」（版面一樣）
+            return self.F["leave_challenge"] if self.challenge else self.F["leave"]
         if self.state == "result":
             if self.fading_result > 0:
                 self.fading_result -= 1
@@ -490,8 +492,11 @@ class ModeSwitchTest(unittest.TestCase):
         self.assertEqual(vision.screen_state(frame("board_challenge")), "playing")
 
     def test_two_button_dialog(self):
-        self.assertTrue(vision.two_button_dialog(frame("leave_en")))
-        self.assertEqual(vision.screen_state(frame("leave_en")), "unknown")
+        # leave_en＝英文版無限模式；leave_zh＝中文版無限模式「進度已保存，是否離開？」；
+        # leave_challenge_zh＝中文版挑戰模式「中途退出進度不會保存…」→「不玩了」（12/17 晚雷電實機，版面同一個）
+        for n in ("leave_en", "leave_zh", "leave_challenge_zh"):
+            self.assertTrue(vision.two_button_dialog(frame(n)), n)
+            self.assertEqual(vision.screen_state(frame(n)), "unknown", n)        # 不能當成「確定」框或能量不足框
         for n in ("no_energy", "no_energy_en", "play_en", "board_endless_en", "result_en", "menu_en"):
             self.assertFalse(vision.two_button_dialog(frame(n)), n)
 
@@ -525,15 +530,25 @@ class ModeSwitchTest(unittest.TestCase):
         self.assertFalse(dev.challenge)
         self.assertEqual(len(b.records), 1)
         self.assertEqual(sum(1 for t in dev.taps if t[1] == botmod.DROP_Y), 4)   # 挑戰模式棋盤上一顆都沒放
-        self.assertTrue(any("離開遊戲" in m for m in logs))
+        self.assertTrue(any("不玩了" in m for m in logs))                    # 挑戰模式的框是「不玩了」
 
     def test_challenge_on_endless_board_leaves_first(self):
         c = FakeClock()
         dev = FakeDevice(c, start="playing", start_challenge=False, marks=True)
-        b, _ = make_bot(dev, c, mode="challenge")
+        b, logs = make_bot(dev, c, mode="challenge")
         self.assertEqual(b.run(), "done")
         self.assertEqual(dev.taps[:3], [botmod.TAP_BACK, botmod.TAP_LEAVE, botmod.TAP_CHALLENGE])
         self.assertTrue(dev.challenge)
+        self.assertTrue(any("離開遊戲" in m for m in logs))
+
+    def test_ldplayer_chinese_screens(self):
+        # 12/17 晚雷電中文版：中文字縮完比 BlueStacks 窄，舊樣板「計時結束」差 30.8（門檻 25）→ 結束原因變「?」，
+        # 「挑戰成功」24.6、「趣味合合樂」23.5 也在門檻邊緣；加了 templates\ld\
+        img = frame("result_timeout_ld")
+        self.assertEqual(vision.screen_state(img), "result")
+        self.assertEqual(vision.end_reason(img), "timeout")
+        self.assertEqual(vision.screen_state(frame("menu_ld")), "menu")
+        self.assertFalse(vision.endless_locked(frame("menu_ld")))
 
     def test_right_board_plays_on(self):
         for mode, chal in (("endless", False), ("challenge", True)):

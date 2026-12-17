@@ -87,7 +87,9 @@ SCREEN_TOL = 25.0                  # 平均每像素差；實測同畫面 0–6�
 
 # 遊戲語言：每個樣板可以有好幾種語言版本（templates\<名稱>.png＝繁中、templates\en\<名稱>.png＝英文），
 # 比對時取最像的那一份，所以同一個輔助器兩種語言的遊戲都認得。
-TEMPLATE_LANGS = ("", "en")
+# templates\ld\＝雷電抓的繁中：雷電 1600×900 縮成 1280×720 後，中文字排得比 BlueStacks 窄一點，
+# 用 BlueStacks 的樣板會差到 25～31（門檻 25）；12/17 實測。只放對不上的那幾張，其他沿用。
+TEMPLATE_LANGS = ("", "en", "ld")
 _templates: Dict[str, List[np.ndarray]] = {}
 
 

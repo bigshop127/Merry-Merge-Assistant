@@ -4,7 +4,8 @@
   活動主畫面右邊「無限模式」（選挑戰模式時改點左邊「挑戰模式」）、棋盤（放球）、結算的「再來一次」、
   「是否要重開一局？」的「確定」、「能量不足！」的「確定」（只是關掉提示框）。
 選無限模式但還沒解鎖時，會先打挑戰模式到 3000 分解鎖（這時才會點結算的「退出遊戲」）。
-開始時遊戲停在另一個模式的棋盤／結算框，會先按左上返回→「離開遊戲」（或結算的「退出遊戲」）回主畫面（12/17 起）。
+開始時遊戲停在另一個模式的棋盤／結算框，會先按左上返回→跳出的框右邊紅鈕（無限＝「離開遊戲」、挑戰＝「不玩了」）
+（或結算的「退出遊戲」）回主畫面（12/17 起；12/17 晚雷電中文版實機驗過）。
 挑戰模式每局 5 分鐘、不耗能量，結算後照「玩幾局」決定要不要「再來一次」。
 無限模式沒有計時，每放一顆扣 10 能量；用完會跳「能量不足！」→ 關掉提示框、停手。
 萬一沒跳框但點了一直沒反應超過 5 秒，也停手（無限模式當成能量用完；挑戰模式回 no_response）。
@@ -40,7 +41,7 @@ TAP_CHALLENGE = (283, 596)     # 活動主畫面左邊「挑戰模式」
 TAP_EXIT = (880, 570)          # 挑戰模式結算「退出遊戲」→ 回活動主畫面看解鎖了沒
 # 只在「開始時遊戲停在另一個模式」要退回主畫面時才會點（12/17 使用者同意）
 TAP_BACK = (70, 70)            # 遊戲中左上角返回箭頭 → 跳「Progress saved. Leave?」框
-TAP_LEAVE = (778, 503)         # 那個框右邊紅色「離開遊戲／Leave Game」（無限模式進度會保留）
+TAP_LEAVE = (778, 503)         # 那個框右邊紅鈕：無限＝「離開遊戲／Leave Game」（進度保留）、挑戰＝「不玩了」（這局放棄）
 DROP_Y = 300                   # 放球時點的高度（棋盤中間任何 y 都可以）
 
 AFTER_TAP_WAIT = 0.3           # 放球後至少等這麼久才再看頂端（實測點到的話 0.15 秒內球就離開頂端）
@@ -157,10 +158,17 @@ class Bot:
             if self.mode_rechecks >= 5:                    # 一直對不上＝看不準，照舊接著玩
                 self.mode_checked = True
             return "again"
-        res = self._begin_switch(img2, tr(f"現在停在{self._mode_name(board)}的棋盤上，但面板選的是{self._mode_name(self.mode)}："
-                                          f"先按左上返回→「離開遊戲」回主畫面（無限模式的進度遊戲會自己存）。",
-                                          f"A {self._mode_name(board)} board is showing but you picked {self._mode_name(self.mode)}: "
-                                          f"tapping Back → “Leave Game” to return to the event screen (the game saves Endless progress)."))
+        # 按返回跳的框兩種模式版面一樣（左藍「繼續」、右紅「離開」，12/17 雷電實機），只差字：
+        # 無限＝「進度已保存，是否離開？」→「離開遊戲」；挑戰＝「中途退出進度不會保存…」→「不玩了」（這局放棄，不扣東西）
+        if board == "endless":
+            msg = tr("現在停在無限模式的棋盤上，但面板選的是挑戰模式：先按左上返回→「離開遊戲」回主畫面（無限模式的進度遊戲會自己存）。",
+                     "The Endless board is showing but you picked Challenge: tapping Back → “Leave Game” "
+                     "to return to the event screen (the game saves Endless progress).")
+        else:
+            msg = tr("現在停在挑戰模式的棋盤上，但面板選的是無限模式：先按左上返回→「不玩了」回主畫面（這局挑戰模式會放棄，不扣東西）。",
+                     "The Challenge board is showing but you picked Endless: tapping Back → the red quit button "
+                     "to return to the event screen (this Challenge round is abandoned; it costs nothing).")
+        res = self._begin_switch(img2, msg)
         if res:
             return res
         self.tap(*TAP_BACK, "back")
