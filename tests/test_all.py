@@ -548,6 +548,8 @@ class ModeSwitchTest(unittest.TestCase):
         self.assertEqual(vision.screen_state(img), "result")
         self.assertEqual(vision.end_reason(img), "timeout")
         self.assertEqual(vision.screen_state(frame("menu_ld")), "menu")
+        self.assertEqual(vision.screen_state(frame("no_energy_ld")), "no_energy")   # BlueStacks 樣板差 5.8，夠用
+        self.assertEqual(vision.screen_state(frame("confirm_ld")), "confirm")       # 是否要重開一局？差 5.2
         self.assertFalse(vision.endless_locked(frame("menu_ld")))
 
     def test_right_board_plays_on(self):
@@ -670,6 +672,37 @@ class ChallengeModeTest(unittest.TestCase):
         c = FakeClock()
         with self.assertRaises(ValueError):
             make_bot(FakeDevice(c), c, mode="hard")
+
+
+class MoveLogTest(unittest.TestCase):
+    """SCASSIST_TRACE=1 時每手決策寫進 debug/moves_*.jsonl（12/17 晚加，離線分析落點用）。"""
+
+    def test_moves_jsonl(self):
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            os.environ["SCASSIST_TRACE"] = "1"
+            try:
+                c = FakeClock()
+                dev = FakeDevice(c)
+                b = botmod.Bot(dev, games=1, mode="challenge", log=lambda m: None, sleep=c.sleep, now=c.now, debug_dir=d)
+                self.assertEqual(b.run(), "done")
+                b._moves_f.close()
+                b._trace_f.close()
+            finally:
+                del os.environ["SCASSIST_TRACE"]
+            name = next(n for n in os.listdir(d) if n.startswith("moves_"))
+            with open(os.path.join(d, name), encoding="utf-8") as f:
+                rows = [json.loads(line) for line in f]
+        moves = [r for r in rows if "move" in r]
+        self.assertGreater(len(moves), 0)
+        self.assertEqual({"game", "move", "t", "cur", "nxt", "x", "late", "balls"}, set(moves[0]))
+        self.assertEqual(rows[-1]["end"], "timeout")
+        self.assertEqual(rows[-1]["moves"], len(moves))
+
+    def test_no_log_without_env(self):
+        c = FakeClock()
+        b = botmod.Bot(FakeDevice(c), log=lambda m: None, sleep=c.sleep, now=c.now, debug_dir=tempfile.gettempdir())
+        self.assertIsNone(b._moves_f)
 
 
 class BlueStacksConfTest(unittest.TestCase):

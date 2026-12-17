@@ -17,6 +17,7 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
@@ -119,14 +120,17 @@ class Bot:
         self.mode_rechecks = 0
         # 每手計時記錄（找「沒點到」的原因用）：環境變數 SCASSIST_TRACE=1 才寫，寫到 debug 資料夾 trace_*.csv
         self._trace_f = None
+        self._moves_f = None                  # 同時記每手決策（盤面＋落點），離線分析／重播策略用：moves_*.jsonl
         if os.environ.get("SCASSIST_TRACE") == "1" and debug_dir:
             try:
                 os.makedirs(debug_dir, exist_ok=True)
-                self._trace_f = open(os.path.join(debug_dir, time.strftime("trace_%Y%m%d-%H%M%S.csv")),
-                                     "w", encoding="utf-8", buffering=1)
+                stamp = time.strftime("%Y%m%d-%H%M%S")
+                self._trace_f = open(os.path.join(debug_dir, f"trace_{stamp}.csv"), "w", encoding="utf-8", buffering=1)
                 self._trace_f.write("t,event,a,b,c\n")
+                self._moves_f = open(os.path.join(debug_dir, f"moves_{stamp}.jsonl"), "w", encoding="utf-8", buffering=1)
             except OSError:
                 self._trace_f = None
+                self._moves_f = None
 
     # ------------------------------------------------------------ 開始時停在另一個模式
     def _mode_name(self, mode: str) -> str:
@@ -329,6 +333,9 @@ class Bot:
                         game.end = vision.end_reason(img)
                     self.status.games_done += 1
                     saved = self._save(self.results_dir, img, "result")
+                    if self._moves_f is not None:
+                        self._moves_f.write(json.dumps({"game": len(self.records), "end": game.end, "moves": game.moves,
+                                                        "max_tier": int(game.max_tier), "result": saved or ""}) + "\n")
                     why = {"timeout": tr("時間到", "time up"), "line": tr("到達警戒線", "hit the warning line")}.get(game.end, "?")
                     self.log(tr(f"第 {len(self.records)} 局結束（{why}），放了 {game.moves} 顆，最高合到「{vision.tier_name(game.max_tier)}」。",
                                 f"Game {len(self.records)} over ({why}): {game.moves} drops, best ball: {vision.tier_name(game.max_tier, 'en')}.")
@@ -510,6 +517,11 @@ class Bot:
             x, _ = strategy.choose(cur, nxt if e2 <= vision.SLOT_MAX_DIST else None, balls, late)
             settle_ref = None
             self._trace("tap", cur, int(x), f"{strategy.highest_point(balls):.0f}{'L' if late else ''}")
+            if self._moves_f is not None:
+                self._moves_f.write(json.dumps({
+                    "game": len(self.records), "move": game.moves + 1, "t": round(self.now() - game.started, 2),
+                    "cur": int(cur), "nxt": int(nxt) if e2 <= vision.SLOT_MAX_DIST else -1, "x": int(x), "late": bool(late),
+                    "balls": [[int(b.tier), round(float(b.x), 1), round(float(b.y), 1)] for b in balls]}) + "\n")
             self.tap(x, DROP_Y, "drop")
             last_tap = self.now()
             self._trace("tapped")
