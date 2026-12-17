@@ -32,8 +32,13 @@ CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 LOG_PATH = os.path.join(APP_DIR, "app_log.txt")
 DEBUG_DIR = os.path.join(APP_DIR, "debug")
 RESULTS_DIR = os.path.join(APP_DIR, "results")
-VERSION = "1.6.2"
-APP_NAME = "Stephen Curry Assistant"
+VERSION = "1.6.3"
+APP_NAME = "Stephen Curry Assistant"          # 中文名稱
+APP_NAME_EN = "Merry Merge Assistant"          # 英文名稱＝遊戲英文名（Merry Merge）＋Assistant（12/17 使用者定）
+
+
+def app_name() -> str:
+    return tr(APP_NAME, APP_NAME_EN)
 VK_F8 = 0x77
 PREVIEW_W = 303                 # 棋盤縮半
 TIER_RGB = ["#2e8b57", "#5fc8d8", "#a040b0", "#e8c840", "#9be08a", "#3c78d8", "#d070b0", "#e08a3a", "#d83a2a"]
@@ -126,7 +131,7 @@ class App:
         self.root.after(100, self.pump)
         self.root.after(60, self.watch_f8)
         root.protocol("WM_DELETE_WINDOW", self.on_close)
-        self.log(tr(f"{APP_NAME} v{VERSION} 已開啟。", f"{APP_NAME} v{VERSION} started."))
+        self.log(tr(f"{APP_NAME} v{VERSION} 已開啟。", f"{APP_NAME_EN} v{VERSION} started."))
         if autostart:
             self.root.after(800, self.start)
 
@@ -152,7 +157,7 @@ class App:
         pad = {"padx": 8, "pady": 3}
         top = ttk.Frame(self.root)
         top.pack(fill="x", **pad)
-        W["title"] = ttk.Label(top, text=APP_NAME, font=("Microsoft JhengHei UI", 13, "bold"))
+        W["title"] = ttk.Label(top, text=app_name(), font=("Microsoft JhengHei UI", 13, "bold"))
         W["title"].pack(side="left")
         lang = ttk.Combobox(top, textvariable=self.v_lang, values=["中文", "English"], width=8, state="readonly")
         lang.pack(side="right")
@@ -230,8 +235,9 @@ class App:
 
     def retext(self) -> None:
         W = self.W
-        self.root.title(f"{APP_NAME} v{VERSION}")
-        W["subtitle"].config(text=tr("趣味合合樂輔助器", "Merry Merge assistant"))
+        self.root.title(f"{app_name()} v{VERSION}")
+        W["title"].config(text=app_name())
+        W["subtitle"].config(text=tr("趣味合合樂輔助器", "Auto-player for the Merry Merge event"))
         W["mode_lbl"].config(text=tr("模式：", "Mode:"))
         W["mode_endless"].config(text=tr("無限模式", "Endless"))
         W["mode_challenge"].config(text=tr("挑戰模式", "Challenge"))
@@ -359,14 +365,14 @@ class App:
         on = emulators.adb_enabled(emu)
         if emu is None or on is None:
             kind = emu.kind if emu else None
-            messagebox.showinfo(APP_NAME, emulators.adb_status_text(emu) + "\n\n" + emulators.manual_hint(kind))
+            messagebox.showinfo(app_name(), emulators.adb_status_text(emu) + "\n\n" + emulators.manual_hint(kind))
             return
         if on:
             self.log(tr("這台模擬器的 ADB 已經是開的，直接按「測試連線」即可。", "ADB is already on for this emulator. Just press “Test connection”."))
             return
         if self.worker:
             return
-        if emulators.needs_close(emu) and not messagebox.askyesno(APP_NAME, emulators.close_warning(emu)):
+        if emulators.needs_close(emu) and not messagebox.askyesno(app_name(), emulators.close_warning(emu)):
             return
         self.v_serial.set(emu.serial)
 

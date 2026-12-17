@@ -1,8 +1,8 @@
-# Stephen Curry Assistant
+# Stephen Curry Assistant／Merry Merge Assistant
 
 **中文** | [English](#english)
 
-「趣味合合樂」的自動遊玩輔助器（Windows＋BlueStacks 5／雷電模擬器），**無限模式、挑戰模式都能玩**（開始前在面板上選）。
+「趣味合合樂」的自動遊玩輔助器（英文名稱 **Merry Merge Assistant**，面板切到 English 時顯示這個名字；Windows＋BlueStacks 5／雷電模擬器），**無限模式、挑戰模式都能玩**（開始前在面板上選）。
 它會看模擬器畫面、認出棋盤上的每一顆球和「下一個」，決定放在哪裡再點下去，能量用完（或這一局結束）就停。
 
 ![棋盤預覽：彩色圈＝認到的球，紅線＝這一手要放的位置，黃線＝警戒線](docs/preview.png)
@@ -94,9 +94,9 @@
 ---
 
 <a id="english"></a>
-# Stephen Curry Assistant (English)
+# Merry Merge Assistant (English)
 
-An auto-player for the “Merry Merge” (趣味合合樂) event, for Windows + BlueStacks 5 / LDPlayer. **It plays Endless or Challenge mode** – pick one on the panel before you start.
+**Merry Merge Assistant** (Chinese name: Stephen Curry Assistant) is an auto-player for the “Merry Merge” (趣味合合樂) event, for Windows + BlueStacks 5 / LDPlayer. **It plays Endless or Challenge mode** – pick one on the panel before you start.
 It reads the emulator screen, recognises every ball on the board and the “Next” ball, picks where to drop, taps, and stops when the energy runs out (or the game ends).
 
 - **Runs in the background** through the emulator's ADB – your mouse stays free and the emulator can be covered

@@ -1,11 +1,11 @@
-# Stephen Curry Assistant — 開發紀錄
+# Stephen Curry Assistant（英文名 Merry Merge Assistant）— 開發紀錄
 
 「趣味合合樂」輔助器。**12/16（v1.4.0）起面板可選「無限模式／挑戰模式」**（使用者要求），預設無限模式、選擇存在 config.json 的 `mode`；命令列 `--mode endless|challenge`。選無限模式時沿用舊規則：只從右邊「無限模式」進，沒解鎖才自動打挑戰模式解鎖（12/15 使用者同意）。使用說明在 [README.md](README.md)，這份是給維護的人看的：遊戲規律、程式架構、測試、已知限制。
 
 ## 程式架構
 | 檔案 | 做什麼 |
 |---|---|
-| `app.py` | Tk 面板：選模擬器、測試連線、一鍵開 ADB、局數、開始／停止（F8）、狀態＋棋盤預覽、記錄 |
+| `app.py` | Tk 面板（名稱跟著介面語言：中文「Stephen Curry Assistant」、English「Merry Merge Assistant」＝遊戲英文名＋Assistant，12/17 使用者定；repo／資料夾／桌面捷徑名稱不變）：選模擬器、測試連線、一鍵開 ADB、局數、開始／停止（F8）、狀態＋棋盤預覽、記錄 |
 | `bot.py` | 主流程：認畫面 → 點無限模式／放球／再來一次／確定／能量不足的確定。**點擊有白名單**，其他位置一律拒絕：`mode="endless"` 只有「無限模式」、`mode="challenge"` 只有「挑戰模式」；結算「退出遊戲」只在無限模式解鎖期間 `unlocking=True` 才在白名單裡（那時「挑戰模式」也會加進來）。挑戰模式下「連續點了沒反應 5 秒」回 `no_response`（不是能量用完） |
 | `updater.py` | 面板「檢查更新」：git clone／Download ZIP／exe 三種自動判斷，下載安裝後重開；**新版開起來（`cleanup_old`）就刪掉舊版**：`*.exe.old`＋`backup\update_*\`（沒做完的有 `INCOMPLETE` 標記、保留），新版已經沒有的舊檔靠 `backup\installed_files.txt` 清單找出來先搬進備份；**五個遊戲輔助器共用同一份**（改了要同步到 Fruit-Assist-bot、Gem-Sort、Eternal-Night-Dungeon、wall-attacking-assistant-bot），測試 `tests/test_updater.py` |
 | `vision.py` | 認畫面（小區塊樣板比對，`templates/`＝繁中、`templates/en/`＝英文、`templates/ld/`＝雷電上的繁中（字比較窄），取最像的那份；無限模式按鈕看顏色判斷有沒有解鎖）、認球（圓盤平均色）、認目前／下一顆 |
