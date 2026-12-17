@@ -59,7 +59,7 @@
 > 雷電 14 上已實測：打開 ADB、連線、截圖、觸控格式。雷電打開「本地連接」後 ADB 埠會開在整台電腦上，在公共 Wi-Fi 等不信任的網路上，用完可以把 ADB 調試關掉。
 
 ## 使用方法
-1. 在模擬器裡進到「趣味合合樂」活動畫面（看得到左邊「挑戰模式」、右邊「無限模式」那一頁），或已經在棋盤裡也可以（會接著玩那一局）。
+1. 在模擬器裡進到「趣味合合樂」活動畫面（看得到左邊「挑戰模式」、右邊「無限模式」那一頁），或已經在棋盤裡也可以：是選的那個模式就接著玩那一局；是**另一個模式**的棋盤／結算畫面，會先按左上返回→「離開遊戲」（或結算的「退出遊戲」）回活動畫面，再進選的模式（無限模式的進度遊戲會自己存）。
 2. 選「模式」：**無限模式**或**挑戰模式**；設定「玩 __ 局後停止」（預設 1）。
 3. 按 **▶ 開始**。
    - 無限模式：自己點右邊「無限模式」進遊戲、放球，能量用完（跳「能量不足！」）就關掉提示框停手；球疊到警戒線而結束時停在結算畫面。
@@ -151,7 +151,7 @@ Address: the first instance is **`127.0.0.2:5555`** (second `127.0.0.2:5557`, th
 > Tested on LDPlayer 14: turning ADB on, connecting, screenshots and the touch format. With “local connection” on, LDPlayer opens its ADB port on the whole PC; on untrusted networks (public Wi-Fi) you can turn ADB debugging off when you're done.
 
 ## How to use
-1. In the emulator, open the Merry Merge event screen (the page with “Challenge Mode” on the left and “Endless Mode” on the right). Being on a board already is fine too (it carries on with that game).
+1. In the emulator, open the Merry Merge event screen (the page with “Challenge Mode” on the left and “Endless Mode” on the right). Being on a board already is fine too: if it's the mode you picked it carries on with that game; if it's the **other** mode's board or result screen, it first taps Back → “Leave Game” (or “Exit Game” on the result screen) to get back to the event screen, then enters the mode you picked (the game saves Endless progress itself).
 2. Pick the **Mode** (Endless or Challenge) and set “Play __ game(s), then stop” (default 1).
 3. Press **▶ Start**.
    - Endless: it taps “Endless”, plays, and stops when the energy runs out (closing the message) or on the result screen if the balls reach the warning line.

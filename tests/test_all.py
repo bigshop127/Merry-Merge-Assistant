@@ -205,7 +205,8 @@ class FakeDevice:
     """假模擬器：照遊戲規則換畫面。放球後頂端空 1.25 秒才出下一顆；放滿 drops_per_game 顆就結算。"""
 
     def __init__(self, clock, start="menu", drops_per_game=4, ignore_first_drop=False, adb_failures=0, energy=None,
-                 locked_games=0, outage_after_ignore=0, play_frame="play_start", fading_result=0):
+                 locked_games=0, outage_after_ignore=0, play_frame="play_start", fading_result=0,
+                 marks=False, start_challenge=False, back_works=True):
         self.clock = clock
         self.state = start
         self.drops = 0
@@ -225,6 +226,18 @@ class FakeDevice:
         self.F["play_start"] = frame(play_frame)
         self.fading_result = fading_result               # 結算框淡入中（字還沒出來）的截圖要給幾次
         self.F["result_fading"] = frame("result_fading")          # 遊戲中（頂端有球）的畫面；play_mid＝後期盤面
+        self.F["leave"] = frame("leave_en")
+        # marks＝棋盤右上角照實機畫（無限模式有黃色「存檔」鈕、挑戰模式沒有）；不開就跟舊測資一樣是黑的（看不出模式）
+        self.marks = marks
+        self.challenge = start_challenge
+        self.back_works = back_works                     # False＝按返回沒反應
+        if marks:
+            for mode, src in (("endless", frame("board_endless_en")), ("challenge", frame("board_challenge"))):
+                for n in ("play_start", "cooldown"):
+                    img = self.F[n].copy()
+                    x0, y0, x1, y1 = vision.SAVE_BTN
+                    img[y0:y1, x0:x1] = src[y0:y1, x0:x1]
+                    self.F[f"{n}_{mode}"] = img
 
     def screenshot(self):
         self.clock.t += 0.15
@@ -234,7 +247,12 @@ class FakeDevice:
         if self.state == "menu":
             return self.F["menu_en_locked"] if self.locked_games > 0 else self.F["menu"]
         if self.state == "playing":
-            return self.F["cooldown"] if self.clock.t < self.empty_until else self.F["play_start"]
+            n = "cooldown" if self.clock.t < self.empty_until else "play_start"
+            if self.marks:
+                n += "_challenge" if self.challenge else "_endless"
+            return self.F[n]
+        if self.state == "leave":
+            return self.F["leave"]
         if self.state == "result":
             if self.fading_result > 0:
                 self.fading_result -= 1
@@ -258,6 +276,11 @@ class FakeDevice:
             if self.challenge:
                 self.challenge_games += 1
                 self.locked_games = max(0, self.locked_games - 1)
+            self.state = "menu"
+        elif self.state == "playing" and (x, y) == botmod.TAP_BACK:
+            if self.back_works:
+                self.state = "leave"                     # 「Progress saved. Leave?」
+        elif self.state == "leave" and (x, y) == botmod.TAP_LEAVE:
             self.state = "menu"
         elif self.state == "playing" and y == botmod.DROP_Y:
             if self.ignore_first_drop:
@@ -454,6 +477,96 @@ class BotTest(unittest.TestCase):
             b.tap(283, 596, "challenge")                             # 左邊「挑戰模式」不點
         with self.assertRaises(ValueError):
             b.tap(1000, botmod.DROP_Y, "outside board")
+
+
+class ModeSwitchTest(unittest.TestCase):
+    """12/17 雷電實機發現：開始時遊戲停在另一個模式的畫面，面板選的模式沒生效。"""
+
+    def test_board_mode_real_frames(self):
+        self.assertEqual(vision.board_mode(frame("board_endless_en")), "endless")     # 右上黃色 Save
+        self.assertEqual(vision.board_mode(frame("board_challenge")), "challenge")    # 中文挑戰模式棋盤
+        self.assertIsNone(vision.board_mode(frame("play_start")))                    # 那塊遮黑＝看不出來
+        self.assertEqual(vision.screen_state(frame("board_endless_en")), "playing")
+        self.assertEqual(vision.screen_state(frame("board_challenge")), "playing")
+
+    def test_two_button_dialog(self):
+        self.assertTrue(vision.two_button_dialog(frame("leave_en")))
+        self.assertEqual(vision.screen_state(frame("leave_en")), "unknown")
+        for n in ("no_energy", "no_energy_en", "play_en", "board_endless_en", "result_en", "menu_en"):
+            self.assertFalse(vision.two_button_dialog(frame(n)), n)
+
+    def test_endless_on_challenge_result_exits_first(self):
+        c = FakeClock()
+        dev = FakeDevice(c, start="result", start_challenge=True)
+        b, logs = make_bot(dev, c)
+        self.assertEqual(b.run(), "done")
+        self.assertEqual(dev.taps[0], botmod.TAP_EXIT)                  # 不按「再來一次」
+        self.assertNotIn(botmod.TAP_RESTART, dev.taps)
+        self.assertIn(botmod.TAP_ENDLESS, dev.taps)
+        self.assertFalse(dev.challenge)                                # 玩的是無限模式
+        self.assertEqual(len(b.records), 1)
+        self.assertTrue(any("退出遊戲" in m for m in logs))
+        self.assertFalse(b.switching)
+
+    def test_challenge_on_result_still_tries_again(self):
+        c = FakeClock()
+        dev = FakeDevice(c, start="result", start_challenge=True)
+        b, _ = make_bot(dev, c, mode="challenge")
+        self.assertEqual(b.run(), "done")
+        self.assertEqual(dev.taps[0], botmod.TAP_RESTART)
+        self.assertNotIn(botmod.TAP_EXIT, dev.taps)
+
+    def test_endless_on_challenge_board_leaves_first(self):
+        c = FakeClock()
+        dev = FakeDevice(c, start="playing", start_challenge=True, marks=True)
+        b, logs = make_bot(dev, c)
+        self.assertEqual(b.run(), "done")
+        self.assertEqual(dev.taps[:3], [botmod.TAP_BACK, botmod.TAP_LEAVE, botmod.TAP_ENDLESS])
+        self.assertFalse(dev.challenge)
+        self.assertEqual(len(b.records), 1)
+        self.assertEqual(sum(1 for t in dev.taps if t[1] == botmod.DROP_Y), 4)   # 挑戰模式棋盤上一顆都沒放
+        self.assertTrue(any("離開遊戲" in m for m in logs))
+
+    def test_challenge_on_endless_board_leaves_first(self):
+        c = FakeClock()
+        dev = FakeDevice(c, start="playing", start_challenge=False, marks=True)
+        b, _ = make_bot(dev, c, mode="challenge")
+        self.assertEqual(b.run(), "done")
+        self.assertEqual(dev.taps[:3], [botmod.TAP_BACK, botmod.TAP_LEAVE, botmod.TAP_CHALLENGE])
+        self.assertTrue(dev.challenge)
+
+    def test_right_board_plays_on(self):
+        for mode, chal in (("endless", False), ("challenge", True)):
+            c = FakeClock()
+            dev = FakeDevice(c, start="playing", start_challenge=chal, marks=True)
+            b, _ = make_bot(dev, c, mode=mode)
+            self.assertEqual(b.run(), "done", mode)
+            self.assertNotIn(botmod.TAP_BACK, dev.taps, mode)
+            self.assertEqual(len(b.records), 1, mode)
+
+    def test_full_flow_from_menu_with_marks(self):
+        for mode in ("endless", "challenge"):
+            c = FakeClock()
+            dev = FakeDevice(c, marks=True)
+            b, _ = make_bot(dev, c, mode=mode, games=2)
+            self.assertEqual(b.run(), "done", mode)
+            self.assertNotIn(botmod.TAP_BACK, dev.taps, mode)
+            self.assertEqual(b.status.games_done, 2, mode)
+
+    def test_back_ignored_gives_up(self):
+        c = FakeClock()
+        dev = FakeDevice(c, start="playing", start_challenge=True, marks=True, back_works=False)
+        b, _ = make_bot(dev, c)
+        self.assertEqual(b.run(), "unknown")
+        self.assertEqual(dev.taps.count(botmod.TAP_BACK), botmod.SWITCH_MAX_TRIES)
+        self.assertEqual(sum(1 for t in dev.taps if t[1] == botmod.DROP_Y), 0)  # 沒在錯的模式上亂放球
+
+    def test_switch_taps_not_allowed_otherwise(self):
+        c = FakeClock()
+        b, _ = make_bot(FakeDevice(c), c)
+        for t in (botmod.TAP_BACK, botmod.TAP_EXIT):
+            with self.assertRaises(ValueError):
+                b.tap(*t, "x")
 
 
 class ChallengeModeTest(unittest.TestCase):

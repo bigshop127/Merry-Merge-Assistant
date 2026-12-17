@@ -122,6 +122,44 @@ def endless_locked(img: np.ndarray) -> bool:
     return float((c.max(axis=2) - c.min(axis=2)).mean()) < LOCKED_MAX_SAT
 
 
+# 棋盤是哪個模式（12/17 雷電實測）：無限模式棋盤右上角有黃色「存檔／Save」鈕，挑戰模式那裡是暗紅色背景。
+# 看顏色不看字，所以不分語言。實測飽和度：無限 152（RGB 241,201,89）、挑戰 19（28,13,10）。
+SAVE_BTN = (1015, 38, 1100, 64)
+SAVE_MIN_SAT = 80.0
+CHALLENGE_MAX_SAT = 45.0
+CHALLENGE_MIN_LEVEL = 8.0          # 太黑＝這塊被遮住／沒畫面，看不出來
+
+
+def board_mode(img: np.ndarray) -> Optional[str]:
+    """遊戲中的棋盤是哪個模式：'endless'／'challenge'／None（看不出來，例如那塊被擋住）。"""
+    x0, y0, x1, y1 = SAVE_BTN
+    c = img[y0:y1, x0:x1].astype(np.int16)
+    sat = float((c.max(axis=2) - c.min(axis=2)).mean())
+    mean = c.mean(axis=(0, 1))
+    if sat >= SAVE_MIN_SAT and mean[0] > 180 and mean[1] > 150:
+        return "endless"
+    if sat <= CHALLENGE_MAX_SAT and float(mean.mean()) >= CHALLENGE_MIN_LEVEL:
+        return "challenge"
+    return None
+
+
+# 藍色對話框、底下左藍右紅兩顆鈕：「Progress saved. Leave?／離開遊戲」框（也包括「是否要重開一局？」，
+# 但那個已經先被文字樣板認成 confirm）。只看顏色，所以不分語言。12/17 實測：左 (98,167,219)、右 (202,81,81)、底 (52,116,174)。
+DIALOG_LEFT_BTN = (430, 492, 570, 514)
+DIALOG_RIGHT_BTN = (710, 492, 850, 514)
+DIALOG_BODY = (420, 300, 860, 400)
+
+
+def two_button_dialog(img: np.ndarray) -> bool:
+    def mc(box):
+        x0, y0, x1, y1 = box
+        return img[y0:y1, x0:x1].reshape(-1, 3).astype(np.float32).mean(axis=0)
+    left, right, body = mc(DIALOG_LEFT_BTN), mc(DIALOG_RIGHT_BTN), mc(DIALOG_BODY)
+    blue = lambda c, lo: c[2] > lo and c[2] > c[0] + 60          # noqa: E731
+    red = right[0] > 170 and right[0] > right[1] + 70 and right[0] > right[2] + 70
+    return bool(red and blue(left, 180) and blue(body, 140))
+
+
 def screen_state(img: np.ndarray) -> str:
     """'menu'（活動主畫面）／'playing'（遊戲中）／'result'（結算）／'confirm'（是否要重開一局）／
     'no_energy'（無限模式「能量不足」框）／'unknown'"""

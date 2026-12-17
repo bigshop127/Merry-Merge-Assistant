@@ -4,6 +4,7 @@
   活動主畫面右邊「無限模式」（選挑戰模式時改點左邊「挑戰模式」）、棋盤（放球）、結算的「再來一次」、
   「是否要重開一局？」的「確定」、「能量不足！」的「確定」（只是關掉提示框）。
 選無限模式但還沒解鎖時，會先打挑戰模式到 3000 分解鎖（這時才會點結算的「退出遊戲」）。
+開始時遊戲停在另一個模式的棋盤／結算框，會先按左上返回→「離開遊戲」（或結算的「退出遊戲」）回主畫面（12/17 起）。
 挑戰模式每局 5 分鐘、不耗能量，結算後照「玩幾局」決定要不要「再來一次」。
 無限模式沒有計時，每放一顆扣 10 能量；用完會跳「能量不足！」→ 關掉提示框、停手。
 萬一沒跳框但點了一直沒反應超過 5 秒，也停手（無限模式當成能量用完；挑戰模式回 no_response）。
@@ -37,6 +38,9 @@ TAP_NO_ENERGY_OK = (640, 503)  # 無限模式「能量不足！」→ 確定（�
 # 只在「無限模式還沒解鎖」時才會點（12/15 使用者同意：沒解鎖就先打挑戰模式到 3000 分）
 TAP_CHALLENGE = (283, 596)     # 活動主畫面左邊「挑戰模式」
 TAP_EXIT = (880, 570)          # 挑戰模式結算「退出遊戲」→ 回活動主畫面看解鎖了沒
+# 只在「開始時遊戲停在另一個模式」要退回主畫面時才會點（12/17 使用者同意）
+TAP_BACK = (70, 70)            # 遊戲中左上角返回箭頭 → 跳「Progress saved. Leave?」框
+TAP_LEAVE = (778, 503)         # 那個框右邊紅色「離開遊戲／Leave Game」（無限模式進度會保留）
 DROP_Y = 300                   # 放球時點的高度（棋盤中間任何 y 都可以）
 
 AFTER_TAP_WAIT = 0.3           # 放球後至少等這麼久才再看頂端（實測點到的話 0.15 秒內球就離開頂端）
@@ -51,6 +55,7 @@ NO_BALL_TIMEOUT = 15.0         # 遊戲中這麼久都沒有新球＝不對勁�
 LATE_SETTLE_MAX = 3.0          # 後期：放球後最多等這麼久讓盤面停穩（連鎖合完、球不滾了）再認棋盤決定位置
 UNKNOWN_TIMEOUT = 20.0         # 認不出的畫面持續這麼久就停手
 UNLOCK_MAX_GAMES = 5           # 打這麼多局挑戰模式還沒解鎖無限模式就停手（正常 1 局就夠）
+SWITCH_MAX_TRIES = 2           # 退回主畫面換模式最多試幾次，不成功就停手
 ADB_RETRIES = 5
 MODES = ("endless", "challenge")
 
@@ -107,6 +112,10 @@ class Bot:
         self.taps: List[tuple] = []           # 測試用：點過哪些地方
         self.unlocking = False                # 正在打挑戰模式解鎖無限模式
         self.unlock_games = 0
+        self.switching = False                # 開始時停在另一個模式的畫面，正在退回主畫面
+        self.switch_tries = 0
+        self.mode_checked = False             # 這次開始後第一個棋盤是不是選的模式，已經看過了
+        self.mode_rechecks = 0
         # 每手計時記錄（找「沒點到」的原因用）：環境變數 SCASSIST_TRACE=1 才寫，寫到 debug 資料夾 trace_*.csv
         self._trace_f = None
         if os.environ.get("SCASSIST_TRACE") == "1" and debug_dir:
@@ -117,6 +126,46 @@ class Bot:
                 self._trace_f.write("t,event,a,b,c\n")
             except OSError:
                 self._trace_f = None
+
+    # ------------------------------------------------------------ 開始時停在另一個模式
+    def _mode_name(self, mode: str) -> str:
+        return tr("無限模式", "Endless") if mode == "endless" else tr("挑戰模式", "Challenge")
+
+    def _begin_switch(self, img: np.ndarray, msg: str) -> Optional[str]:
+        """要退回主畫面換模式：試太多次就停手（回傳 'unknown'），否則記下來、放行返回／離開／退出鈕。"""
+        if self.switch_tries >= SWITCH_MAX_TRIES:
+            self._save(self.debug_dir, img, "switch_stuck")
+            self.log(tr(f"試了 {self.switch_tries} 次都沒能退回主畫面換模式，先停手。",
+                        f"Tried {self.switch_tries} times to go back and switch modes without success; stopping."))
+            return "unknown"
+        self.switch_tries += 1
+        self.switching = True
+        self.log(msg)
+        return None
+
+    def _check_board_mode(self, img: np.ndarray) -> Optional[str]:
+        """這次開始後第一次看到棋盤：是不是面板選的模式？不是就按左上返回 → 離開，回主畫面進選的模式。
+        回傳 None＝照常玩；'again'＝再看一次；'switch'＝已按返回；其他＝停手原因。看不出來（被擋住）就照常玩。"""
+        board = vision.board_mode(img)
+        if board is None or board == self.mode:
+            self.mode_checked = True
+            return None
+        self.sleep(0.3)                                    # 再看一張，兩張都一樣才算數（避免轉場那一下看錯）
+        img2 = self.grab()
+        if vision.screen_state(img2) != "playing" or vision.board_mode(img2) != board:
+            self.mode_rechecks += 1
+            if self.mode_rechecks >= 5:                    # 一直對不上＝看不準，照舊接著玩
+                self.mode_checked = True
+            return "again"
+        res = self._begin_switch(img2, tr(f"現在停在{self._mode_name(board)}的棋盤上，但面板選的是{self._mode_name(self.mode)}："
+                                          f"先按左上返回→「離開遊戲」回主畫面（無限模式的進度遊戲會自己存）。",
+                                          f"A {self._mode_name(board)} board is showing but you picked {self._mode_name(self.mode)}: "
+                                          f"tapping Back → “Leave Game” to return to the event screen (the game saves Endless progress)."))
+        if res:
+            return res
+        self.tap(*TAP_BACK, "back")
+        self.sleep(1.5)
+        return "switch"
 
     def _trace(self, event: str, a="", b="", c="") -> None:
         if self._trace_f is not None:
@@ -162,6 +211,8 @@ class Bot:
             allowed.add(TAP_ENDLESS)
         if self.unlocking:
             allowed |= {TAP_CHALLENGE, TAP_EXIT}               # 挑戰模式只在解鎖期間能點
+        if self.switching:
+            allowed |= {TAP_BACK, TAP_LEAVE, TAP_EXIT}         # 退回主畫面換成選的模式
         if (x, y) not in allowed and not (y == DROP_Y and vision.BOARD[0] <= x <= vision.BOARD[2]):
             raise ValueError(f"refusing to tap {x},{y}")          # 白名單以外一律不點
         self.taps.append((what, int(x), int(y)))
@@ -211,6 +262,13 @@ class Bot:
             if st != "unknown":
                 unknown_since = None
 
+            if st == "playing" and game is None and not self.mode_checked and not self.unlocking:
+                res = self._check_board_mode(img)
+                if res == "switch" or res == "again":
+                    continue
+                if res:
+                    return res
+
             if st == "playing":
                 menu_taps = 0
                 want_restart = False
@@ -237,6 +295,17 @@ class Bot:
                                 f"Challenge game {self.unlock_games} over ({game.moves} drops); back to the event screen to check the unlock."))
                     self.records.remove(game)
                     game = None
+                self.tap(*TAP_EXIT, "exit")
+                self.sleep(2.0)
+                continue
+
+            if st == "result" and game is None and not self.records and self.mode == "endless":
+                # 開始時停在挑戰模式的結算框（例如剛打完挑戰模式、改選無限模式再按開始）：
+                # 按「再來一次」會又打一局挑戰模式 → 改按「退出遊戲」回主畫面，再進無限模式（12/17 實機發現）
+                res = self._begin_switch(img, tr("現在停在挑戰模式的結算畫面，先按「退出遊戲」回主畫面，再進無限模式。",
+                                                 "The Challenge result screen is showing; tapping “Exit Game” to go back, then entering Endless."))
+                if res:
+                    return res
                 self.tap(*TAP_EXIT, "exit")
                 self.sleep(2.0)
                 continue
@@ -287,6 +356,10 @@ class Bot:
                 continue
 
             if st == "menu":
+                if self.switching:
+                    self.switching = False
+                    menu_taps = 0
+                    self.log(tr("已回到活動主畫面。", "Back on the event screen."))
                 if self.status.games_done >= self.games:
                     return "done"
                 if self.mode == "challenge":
@@ -329,6 +402,12 @@ class Bot:
                 self.tap(*TAP_ENDLESS, "endless")
                 menu_taps += 1
                 self.sleep(2.5)
+                continue
+
+            if self.switching and vision.two_button_dialog(img):
+                # 按了返回之後跳的「Progress saved. Leave?」→ 右邊紅色「離開遊戲」
+                self.tap(*TAP_LEAVE, "leave")
+                self.sleep(2.0)
                 continue
 
             # 認不出的畫面：等一下（轉場、連擊橫幅、彈窗…），太久就停手
