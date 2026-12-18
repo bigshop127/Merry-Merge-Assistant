@@ -119,6 +119,15 @@ python -m unittest discover -s tests -v
   12/17 晚起同時寫 `debug/moves_*.jsonl`：每手一行 `{game, move, t, cur, nxt, x, late, balls:[[階, x, y]…]}`，每局結束一行 `{game, end, moves, max_tier, result}`，
   給離線分析落點／重播策略用（不開環境變數就不寫）。
 
+## 圈選畫面模式（2026-12-18，v1.7.0）
+給沒有 ADB 的模擬器／投屏用（使用者要求，比照水果 2048 輔助器的圈選）。`screen_io.py`（正本在 Stephen-Curry-Assistant，兩個輔助器各放一份一模一樣、改了要同步＋各跑 `tests/test_screen_io.py`）：
+- `ScreenDevice` 跟 `AdbDevice` 同介面（`screenshot()` 回 1280×720、`tap(x, y)` 用 1280×720 座標、`keys/text` 對應成鍵盤事件、`dev_size`、`serial="screen"`），bot 本身一行沒改；錯誤是 `ScreenError`（繼承 `AdbError`，訊息前綴 `screen: `），bot 原本的重試／停手流程照用。
+- 抓圖＝Pillow `ImageGrab`；點擊＝SendInput 真滑鼠（移動→按下→放開，做完游標放回原位）。範圍可鎖視窗標題（記視窗左上角偏移，視窗搬了跟著走；縮最小／找不到就報錯，不亂點）。
+- 範圍不是 16:9 只警告（使用者選「警告但照常拉伸」）；拉伸成 1280×720 後座標按比例換算。
+- **DPI**：圈選要 per-monitor DPI aware，所以 `config.json` 的 `"source": "screen"` 時 `main()` 在建 Tk 前呼叫 `enable_dpi_awareness()`；ADB 模式不動（避免高縮放螢幕上既有版面變小）。從 ADB 切到圈選時詢問後 `relaunch()`。
+- 設定：`source`（`adb`｜`screen`）、`screen_region`（`left/top/width/height[/title/off_x/off_y]`）。
+- 測試 `tests/test_screen_io.py` 全用假抓圖／假點擊，不動真滑鼠。**真機（點到真的遊戲）還沒驗證。**
+
 ## 已知限制／待辦
 - 無限模式「存檔」按鈕的作用、疊到警戒線的結束畫面還沒見過。
 - 新球出現後等 0.2 秒＋沒點到 0.5 秒內重點：12/14 無限模式實機跑過，仍偶爾連續 2 次沒點到（遊戲合成動畫鎖輸入），每次損失約 1 秒。

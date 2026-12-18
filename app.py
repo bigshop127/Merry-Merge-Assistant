@@ -24,6 +24,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageTk
 
 import i18n
+import screen_io
 import updater
 from i18n import tr
 
@@ -32,7 +33,7 @@ CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 LOG_PATH = os.path.join(APP_DIR, "app_log.txt")
 DEBUG_DIR = os.path.join(APP_DIR, "debug")
 RESULTS_DIR = os.path.join(APP_DIR, "results")
-VERSION = "1.6.3"
+VERSION = "1.7.0"
 APP_NAME = "Stephen Curry Assistant"          # 中文名稱
 APP_NAME_EN = "Merry Merge Assistant"          # 英文名稱＝遊戲英文名（Merry Merge）＋Assistant（12/17 使用者定）
 
@@ -125,6 +126,8 @@ class App:
         self.v_state = tk.StringVar()
         self.v_info = tk.StringVar()
         self.v_adb = tk.StringVar()
+        self.v_source = tk.StringVar(value="screen" if self.cfg.get("source") == "screen" else "adb")
+        self.v_region = tk.StringVar()
 
         self.build()
         self.retext()
@@ -176,7 +179,15 @@ class App:
         dev = ttk.LabelFrame(self.root)
         dev.pack(fill="x", **pad)
         W["dev"] = dev
-        row = ttk.Frame(dev)
+        srow = ttk.Frame(dev)
+        srow.pack(fill="x", padx=6, pady=2)
+        for key in ("adb", "screen"):
+            W["src_" + key] = ttk.Radiobutton(srow, variable=self.v_source, value=key, command=self.change_source)
+            W["src_" + key].pack(side="left", padx=(0, 8))
+        self.adb_box = ttk.Frame(dev)
+        self.screen_box = ttk.Frame(dev)
+        dev_adb = self.adb_box
+        row = ttk.Frame(dev_adb)
         row.pack(fill="x", padx=6, pady=2)
         W["inst_lbl"] = ttk.Label(row)
         W["inst_lbl"].pack(side="left")
@@ -184,18 +195,29 @@ class App:
         W["inst"] = inst
         inst.pack(side="left", padx=4)
         inst.bind("<<ComboboxSelected>>", lambda e: self.pick_instance())
-        row2 = ttk.Frame(dev)
+        row2 = ttk.Frame(dev_adb)
         row2.pack(fill="x", padx=6, pady=2)
         W["serial_lbl"] = ttk.Label(row2)
         W["serial_lbl"].pack(side="left")
         ttk.Entry(row2, textvariable=self.v_serial, width=18).pack(side="left", padx=4)
-        row3 = ttk.Frame(dev)
+        row3 = ttk.Frame(dev_adb)
         row3.pack(fill="x", padx=6, pady=2)
         W["test"] = ttk.Button(row3, command=self.test_connection)
         W["test"].pack(side="left")
         W["adb"] = ttk.Button(row3, command=self.enable_adb)
         W["adb"].pack(side="left", padx=4)
-        ttk.Label(dev, textvariable=self.v_adb, foreground="#666", wraplength=300).pack(anchor="w", padx=6)
+        ttk.Label(dev_adb, textvariable=self.v_adb, foreground="#666", wraplength=300).pack(anchor="w", padx=6)
+
+        srow2 = ttk.Frame(self.screen_box)
+        srow2.pack(fill="x", padx=6, pady=2)
+        W["pick"] = ttk.Button(srow2, command=self.pick_screen)
+        W["pick"].pack(side="left")
+        W["test2"] = ttk.Button(srow2, command=self.test_connection)
+        W["test2"].pack(side="left", padx=4)
+        ttk.Label(self.screen_box, textvariable=self.v_region, foreground="#666", wraplength=300).pack(anchor="w", padx=6)
+        W["screen_hint"] = ttk.Label(self.screen_box, foreground="#666", wraplength=300)
+        W["screen_hint"].pack(anchor="w", padx=6, pady=(0, 2))
+        self.apply_source()
 
         modef = ttk.Frame(self.root)
         modef.pack(fill="x", **pad)
@@ -248,6 +270,13 @@ class App:
         self.v_inst.set(self._inst_label_for(self.v_serial.get().strip()))
         W["serial_lbl"].config(text=tr("ADB 位址：", "ADB address:"))
         W["test"].config(text=tr("測試連線", "Test connection"))
+        W["test2"].config(text=tr("測試畫面", "Test capture"))
+        W["src_adb"].config(text=tr("模擬器（ADB，背景）", "Emulator (ADB, background)"))
+        W["src_screen"].config(text=tr("圈選畫面（其他模擬器）", "Select screen area (other emulators)"))
+        W["pick"].config(text=tr("圈選遊戲畫面", "Select game area"))
+        W["screen_hint"].config(text=tr("用滑鼠真的點下去：遊戲視窗不能被蓋住或縮小，執行時滑鼠會被占用，F8 停止。最好是 16:9 橫版、解析度 1280×720 以上。",
+                                        "Uses the real mouse: keep the game window uncovered and not minimised; the mouse is busy while running, F8 stops. Best at 16:9 landscape, 1280×720 or larger."))
+        self.v_region.set(screen_io.describe(self.cfg.get("screen_region")))
         W["adb"].config(text=tr("開啟 ADB", "Turn on ADB"))
         W["games_lbl"].config(text=tr("玩", "Play"))
         W["games_unit"].config(text=tr("局後停止", "game(s), then stop"))
@@ -293,6 +322,50 @@ class App:
         self._save_cfg()
         self.retext()
 
+    # ------------------------------------------------------------ 圈選畫面
+    def is_screen(self) -> bool:
+        return self.v_source.get() == "screen"
+
+    def apply_source(self) -> None:
+        if self.is_screen():
+            self.adb_box.pack_forget()
+            self.screen_box.pack(fill="x")
+        else:
+            self.screen_box.pack_forget()
+            self.adb_box.pack(fill="x")
+
+    def change_source(self) -> None:
+        if self.worker:
+            self.v_source.set("screen" if self.cfg.get("source") == "screen" else "adb")
+            return
+        self.cfg["source"] = self.v_source.get()
+        self._save_cfg()
+        self.apply_source()
+        if self.is_screen() and not screen_io.dpi_is_aware():
+            if messagebox.askyesno(app_name(), tr("圈選畫面模式要先重新開啟輔助器才能精準對位（螢幕縮放設定）。現在重開嗎？",
+                                                  "Screen-area mode needs a restart to line up exactly (display scaling). Restart now?")):
+                self.root.destroy()
+                screen_io.relaunch()
+            else:
+                self.log(tr("請手動關掉再重開輔助器，圈選才會準。", "Please close and reopen the app, otherwise the selection will be off."))
+
+    def pick_screen(self) -> None:
+        if self.worker:
+            return
+        if not screen_io.dpi_is_aware():
+            messagebox.showinfo(app_name(), tr("請先關掉輔助器再重開（切到圈選模式後會自動處理）。", "Please close and reopen the app first."))
+            return
+
+        def done(region) -> None:
+            self.root.deiconify()
+            if region:
+                self.cfg["screen_region"] = region
+                self._save_cfg()
+                self.v_region.set(screen_io.describe(region))
+                self.log(tr("已圈選遊戲畫面：", "Game area selected: ") + screen_io.describe(region))
+        self.root.withdraw()
+        self.root.after(250, lambda: screen_io.pick_region(self.root, done, self.cfg.get("screen_region")))
+
     def pick_instance(self) -> None:
         label = self.v_inst.get()
         for i in self.instances:
@@ -336,6 +409,8 @@ class App:
             return 1
 
     def _device(self):
+        if self.is_screen():
+            return screen_io.ScreenDevice(self.cfg.get("screen_region"))
         from adb_io import AdbDevice
         return AdbDevice(self.v_serial.get().strip() or None)
 
@@ -352,8 +427,12 @@ class App:
                          "unknown": tr("認不出的畫面（請進到趣味合合樂活動畫面）", "unknown screen (open the Merry Merge event screen)")}
                 self.log(tr(f"連線成功：{dev.serial}，畫面 {dev.dev_size[0]}×{dev.dev_size[1]}，目前是「{names[st]}」。",
                             f"Connected: {dev.serial}, {dev.dev_size[0]}×{dev.dev_size[1]}, now on: {names[st]}."))
+                if self.is_screen():
+                    return
                 if dev.serial != self.v_serial.get().strip():
                     self.q.put(("serial", dev.serial))
+            except screen_io.ScreenError as e:
+                self.log(str(e).replace("screen: ", "", 1))
             except Exception as e:  # noqa: BLE001 — 什麼錯都要顯示給使用者
                 self.log(tr(f"連不到模擬器：{e}。請確認模擬器（BlueStacks 或雷電）開著、ADB 已開啟（可按「開啟 ADB」）。",
                             f"Can't reach the emulator: {e}. Make sure the emulator (BlueStacks or LDPlayer) is running and ADB is on (try “Turn on ADB”)."))
@@ -390,11 +469,23 @@ class App:
             return
         from bot import Bot
         self.cfg["serial"] = self.v_serial.get().strip()
+        self.cfg["source"] = self.v_source.get()
+        if self.is_screen():
+            if not screen_io.region_ok(self.cfg.get("screen_region")):
+                messagebox.showinfo(app_name(), tr("先按「圈選遊戲畫面」框出遊戲的位置。", "Press “Select game area” first."))
+                return
+            if not screen_io.dpi_is_aware():
+                messagebox.showinfo(app_name(), tr("請先關掉輔助器再重開，圈選才準。", "Please close and reopen the app first."))
+                return
         self.cfg["games"] = self._games()
         self.cfg["mode"] = self.v_mode.get()
         self._save_cfg()
         self.stop_event.clear()
-        dev = self._device()
+        try:
+            dev = self._device()
+        except screen_io.ScreenError as e:
+            messagebox.showinfo(app_name(), str(e).replace("screen: ", "", 1))
+            return
         bot = Bot(dev, games=self._games(), mode=self.v_mode.get(), log=self.log, on_status=lambda s: self.q.put(("status", s)),
                   stop=self.stop_event, results_dir=RESULTS_DIR, debug_dir=DEBUG_DIR)
 
@@ -458,7 +549,8 @@ class App:
                            "no_response": tr("連續點了都沒反應，已停手（截圖在 debug 資料夾）。", "Taps kept doing nothing – stopped (screenshot in debug)."),
                            "no_energy": tr("能量用完了，已停手（遊戲每 4～5 分鐘才回 10 點＝一顆球）。", "Out of energy – stopped (the game gives back 10 energy, one ball, every 4–5 min)."),
                            "locked": tr("無限模式還沒解鎖（挑戰模式要拿到 3000 分），已停手。", "Endless mode is still locked (needs 3000 points in Challenge mode) – stopped."),
-                           "adb": tr("連不到模擬器，已停止。", "Lost the emulator – stopped."),
+                           "adb": (tr("抓不到遊戲畫面或點不下去（視窗被蓋住、縮小或關掉？），已停止。", "Lost the game window (covered, minimised or closed?) – stopped.")
+                                   if self.is_screen() else tr("連不到模擬器，已停止。", "Lost the emulator – stopped.")),
                            "error": tr("程式出錯，已停止（細節在 app_log.txt）。", "Error – stopped (see app_log.txt).")}.get(val, str(val))
                     self.v_state.set(msg)
                     self.log(msg)
@@ -507,6 +599,8 @@ def main() -> None:
     ap.add_argument("--mode", choices=("endless", "challenge"), default=None,
                     help="無限模式 endless／挑戰模式 challenge（預設用上次的設定，第一次是無限模式）")
     args = ap.parse_args()
+    if load_config().get("source") == "screen":
+        screen_io.enable_dpi_awareness()                # 要在建 Tk 之前
     root = tk.Tk()
     App(root, autostart=args.autostart, games=args.games, mode=args.mode)
     root.mainloop()
