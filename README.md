@@ -1,4 +1,4 @@
-# Stephen Curry Assistant／Merry Merge Assistant
+# 趣味合合樂輔助器／Merry Merge Assistant
 
 **中文** | [English](#english)
 
@@ -103,7 +103,7 @@
 <a id="english"></a>
 # Merry Merge Assistant (English)
 
-**Merry Merge Assistant** (Chinese name: Stephen Curry Assistant) is an auto-player for the “Merry Merge” (趣味合合樂) event, for Windows + BlueStacks 5 / LDPlayer. **It plays Endless or Challenge mode** – pick one on the panel before you start.
+**Merry Merge Assistant** (Chinese name: 趣味合合樂輔助器) is an auto-player for the “Merry Merge” (趣味合合樂) event, for Windows + BlueStacks 5 / LDPlayer. **It plays Endless or Challenge mode** – pick one on the panel before you start.
 It reads the emulator screen, recognises every ball on the board and the “Next” ball, picks where to drop, taps, and stops when the energy runs out (or the game ends).
 
 - **Runs in the background** through the emulator's ADB – your mouse stays free and the emulator can be covered

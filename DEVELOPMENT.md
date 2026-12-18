@@ -1,11 +1,11 @@
-# Stephen Curry Assistant（英文名 Merry Merge Assistant）— 開發紀錄
+# 趣味合合樂輔助器（英文名 Merry Merge Assistant）— 開發紀錄
 
 「趣味合合樂」輔助器。**12/16（v1.4.0）起面板可選「無限模式／挑戰模式」**（使用者要求），預設無限模式、選擇存在 config.json 的 `mode`；命令列 `--mode endless|challenge`。選無限模式時沿用舊規則：只從右邊「無限模式」進，沒解鎖才自動打挑戰模式解鎖（12/15 使用者同意）。使用說明在 [README.md](README.md)，這份是給維護的人看的：遊戲規律、程式架構、測試、已知限制。
 
 ## 程式架構
 | 檔案 | 做什麼 |
 |---|---|
-| `app.py` | Tk 面板（名稱跟著介面語言：中文「Stephen Curry Assistant」、English「Merry Merge Assistant」＝遊戲英文名＋Assistant，12/17 使用者定；repo／資料夾／桌面捷徑名稱不變）：選模擬器、測試連線、一鍵開 ADB、局數、開始／停止（F8）、狀態＋棋盤預覽、記錄 |
+| `app.py` | Tk 面板（名稱跟著介面語言：中文「趣味合合樂輔助器」、English「Merry Merge Assistant」＝遊戲英文名＋Assistant，12/17 使用者定；repo／資料夾／桌面捷徑名稱不變）：選模擬器、測試連線、一鍵開 ADB、局數、開始／停止（F8）、狀態＋棋盤預覽、記錄 |
 | `bot.py` | 主流程：認畫面 → 點無限模式／放球／再來一次／確定／能量不足的確定。**點擊有白名單**，其他位置一律拒絕：`mode="endless"` 只有「無限模式」、`mode="challenge"` 只有「挑戰模式」；結算「退出遊戲」只在無限模式解鎖期間 `unlocking=True` 才在白名單裡（那時「挑戰模式」也會加進來）。挑戰模式下「連續點了沒反應 5 秒」回 `no_response`（不是能量用完） |
 | `updater.py` | 面板「檢查更新」：git clone／Download ZIP／exe 三種自動判斷，下載安裝後重開；**新版開起來（`cleanup_old`）就刪掉舊版**：`*.exe.old`＋`backup\update_*\`（沒做完的有 `INCOMPLETE` 標記、保留），新版已經沒有的舊檔靠 `backup\installed_files.txt` 清單找出來先搬進備份；**五個遊戲輔助器共用同一份**（改了要同步到 Fruit-Assist-bot、Gem-Sort、Eternal-Night-Dungeon、wall-attacking-assistant-bot），測試 `tests/test_updater.py` |
 | `vision.py` | 認畫面（小區塊樣板比對，`templates/`＝繁中、`templates/en/`＝英文、`templates/ld/`＝雷電上的繁中（字比較窄），取最像的那份；無限模式按鈕看顏色判斷有沒有解鎖）、認球（圓盤平均色）、認目前／下一顆 |
@@ -120,7 +120,7 @@ python -m unittest discover -s tests -v
   給離線分析落點／重播策略用（不開環境變數就不寫）。
 
 ## 圈選畫面模式（2026-12-18，v1.7.0）
-給沒有 ADB 的模擬器／投屏用（使用者要求，比照水果 2048 輔助器的圈選）。`screen_io.py`（正本在 Stephen-Curry-Assistant，兩個輔助器各放一份一模一樣、改了要同步＋各跑 `tests/test_screen_io.py`）：
+給沒有 ADB 的模擬器／投屏用（使用者要求，比照水果 2048 輔助器的圈選）。`screen_io.py`（正本在 Merry-Merge-Assistant，兩個輔助器各放一份一模一樣、改了要同步＋各跑 `tests/test_screen_io.py`）：
 - `ScreenDevice` 跟 `AdbDevice` 同介面（`screenshot()` 回 1280×720、`tap(x, y)` 用 1280×720 座標、`keys/text` 對應成鍵盤事件、`dev_size`、`serial="screen"`），bot 本身一行沒改；錯誤是 `ScreenError`（繼承 `AdbError`，訊息前綴 `screen: `），bot 原本的重試／停手流程照用。
 - 抓圖＝Pillow `ImageGrab`；點擊＝SendInput 真滑鼠（移動→按下→放開，做完游標放回原位）。範圍可鎖視窗標題（記視窗左上角偏移，視窗搬了跟著走；縮最小／找不到就報錯，不亂點）。
 - 範圍不是 16:9 只警告（使用者選「警告但照常拉伸」）；拉伸成 1280×720 後座標按比例換算。
@@ -137,7 +137,7 @@ python -m unittest discover -s tests -v
 - BlueStacks 5：1280×720（繁中帳號）、1600×900（英文帳號，12/15）實機跑過；雷電 14（1600×900）英文版、中文版遊戲 12/17 實機跑過。
 
 ## 雷電模擬器（LDPlayer）支援（2026-12-17，v1.6.0）
-使用者裝了雷電 14 要用，五個輔助器一起加。**共用檔（五份一模一樣，正本在 Stephen-Curry-Assistant，改了要同步＋各跑 `test_emulators`）**：
+使用者裝了雷電 14 要用，五個輔助器一起加。**共用檔（五份一模一樣，正本在 Merry-Merge-Assistant，改了要同步＋各跑 `test_emulators`）**：
 `ldplayer.py`（找安裝、列多開、讀／改 ADB 開關、關／開模擬器）、`emulators.py`（BlueStacks＋雷電合在一起給面板用）、`bluestacks.py`、`test_emulators.py`。
 
 12/16 在雷電 14.0.36（Android 14、1600×900、DPI 240）實測到的：

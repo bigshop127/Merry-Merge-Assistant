@@ -1,4 +1,4 @@
-"""Stephen Curry Assistant —— 「趣味合合樂」輔助器（背景操控 BlueStacks／雷電模擬器，不搶滑鼠）。
+"""趣味合合樂輔助器（Merry Merge Assistant）——「趣味合合樂」輔助器（背景操控 BlueStacks／雷電模擬器，不搶滑鼠）。
 
   模式     無限模式（預設，耗能量）或挑戰模式（每局 5 分鐘），開始前選
   ▶ 開始   在活動主畫面、遊戲中、結算畫面都可以按；預設玩 1 局就停
@@ -33,8 +33,8 @@ CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 LOG_PATH = os.path.join(APP_DIR, "app_log.txt")
 DEBUG_DIR = os.path.join(APP_DIR, "debug")
 RESULTS_DIR = os.path.join(APP_DIR, "results")
-VERSION = "1.7.0"
-APP_NAME = "Stephen Curry Assistant"          # 中文名稱
+VERSION = "1.7.1"
+APP_NAME = "趣味合合樂輔助器"          # 中文名稱
 APP_NAME_EN = "Merry Merge Assistant"          # 英文名稱＝遊戲英文名（Merry Merge）＋Assistant（12/17 使用者定）
 
 
@@ -169,7 +169,7 @@ class App:
         W["update"].pack(side="right", padx=4)
         self.updater = updater.UpdateUI(
             self.root,
-            updater.Config(repo="bigshop127/Stephen-Curry-Assistant", version=VERSION,
+            updater.Config(repo="bigshop127/Merry-Merge-Assistant", version=VERSION,
                            program_dir=updater.program_dir(__file__), lang=lambda: i18n.LANG),
             is_busy=lambda: self.worker is not None, quit_app=self.on_close, log=self.log, button=W["update"])
         updater.cleanup_old(updater.program_dir(__file__))
@@ -259,7 +259,7 @@ class App:
         W = self.W
         self.root.title(f"{app_name()} v{VERSION}")
         W["title"].config(text=app_name())
-        W["subtitle"].config(text=tr("趣味合合樂輔助器", "Auto-player for the Merry Merge event"))
+        W["subtitle"].config(text=tr("自動玩「趣味合合樂」活動", "Auto-player for the Merry Merge event"))
         W["mode_lbl"].config(text=tr("模式：", "Mode:"))
         W["mode_endless"].config(text=tr("無限模式", "Endless"))
         W["mode_challenge"].config(text=tr("挑戰模式", "Challenge"))

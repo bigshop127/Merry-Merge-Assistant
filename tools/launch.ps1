@@ -1,4 +1,4 @@
-﻿# 一鍵啟動「Stephen Curry Assistant」（桌面捷徑指向這支）
+﻿# 一鍵啟動「趣味合合樂輔助器」（桌面捷徑指向這支）
 #
 # 用 pythonw.exe 啟動，所以不會留一個黑色主控台視窗在工作列。
 # 代價是啟動失敗時錯誤訊息會不見，所以這裡把 stderr 導到暫存檔，
@@ -12,7 +12,7 @@ Add-Type -AssemblyName System.Windows.Forms
 
 function Show-Error([string]$text) {
     [System.Windows.Forms.MessageBox]::Show(
-        $text, 'Stephen Curry Assistant',
+        $text, '趣味合合樂輔助器',
         [System.Windows.Forms.MessageBoxButtons]::OK,
         [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
 }
