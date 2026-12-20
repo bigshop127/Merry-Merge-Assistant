@@ -33,7 +33,7 @@ CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 LOG_PATH = os.path.join(APP_DIR, "app_log.txt")
 DEBUG_DIR = os.path.join(APP_DIR, "debug")
 RESULTS_DIR = os.path.join(APP_DIR, "results")
-VERSION = "1.7.5"
+VERSION = "1.7.6"
 APP_NAME = "趣味合合樂輔助器"          # 中文名稱
 APP_NAME_EN = "Merry Merge Assistant"          # 英文名稱＝遊戲英文名（Merry Merge）＋Assistant（12/17 使用者定）
 
