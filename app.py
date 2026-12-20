@@ -33,7 +33,7 @@ CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 LOG_PATH = os.path.join(APP_DIR, "app_log.txt")
 DEBUG_DIR = os.path.join(APP_DIR, "debug")
 RESULTS_DIR = os.path.join(APP_DIR, "results")
-VERSION = "1.7.1"
+VERSION = "1.7.2"
 APP_NAME = "趣味合合樂輔助器"          # 中文名稱
 APP_NAME_EN = "Merry Merge Assistant"          # 英文名稱＝遊戲英文名（Merry Merge）＋Assistant（12/17 使用者定）
 
@@ -363,8 +363,7 @@ class App:
                 self._save_cfg()
                 self.v_region.set(screen_io.describe(region))
                 self.log(tr("已圈選遊戲畫面：", "Game area selected: ") + screen_io.describe(region))
-        self.root.withdraw()
-        self.root.after(250, lambda: screen_io.pick_region(self.root, done, self.cfg.get("screen_region")))
+        screen_io.pick_region(self.root, done, self.cfg.get("screen_region"))   # 主視窗由它縮到工作列、框完叫回來
 
     def pick_instance(self) -> None:
         label = self.v_inst.get()
@@ -599,6 +598,7 @@ def main() -> None:
     ap.add_argument("--mode", choices=("endless", "challenge"), default=None,
                     help="無限模式 endless／挑戰模式 challenge（預設用上次的設定，第一次是無限模式）")
     args = ap.parse_args()
+    screen_io.hide_launcher_console()                   # 雙擊 app.py 時多出來的黑色主控台
     if load_config().get("source") == "screen":
         screen_io.enable_dpi_awareness()                # 要在建 Tk 之前
     root = tk.Tk()
