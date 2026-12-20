@@ -122,6 +122,33 @@ class VisionTest(unittest.TestCase):
         self.assertLess(time.perf_counter() - t, 1.0)
 
 
+class ShiftToleranceTest(unittest.TestCase):
+    """圈選畫面模式：手拉的框歪幾個像素也要認得畫面（12/20 PC 版 Infinity Kingdom「認不出畫面」）。"""
+
+    def tearDown(self):
+        vision.shift_tolerance = 0
+
+    def test_shifted_frames_need_tolerance(self):
+        cases = {"play_en": "playing", "menu_en": "menu", "confirm_en": "confirm",
+                 "no_energy_en": "no_energy", "result_en": "result", "menu": "menu"}
+        for name, want in cases.items():
+            img = frame(name)
+            for dx, dy in ((3, 0), (-4, 2), (5, -5), (-6, 1)):
+                sh = np.roll(np.roll(img, dx, axis=1), dy, axis=0)
+                vision.shift_tolerance = 0
+                if (dx, dy) == (5, -5):
+                    self.assertEqual(vision.screen_state(sh), "unknown", name)     # 沒容許位移就認不出（原本的問題）
+                vision.shift_tolerance = vision.SHIFT_SEARCH_PX
+                self.assertEqual(vision.screen_state(sh), want, (name, dx, dy))
+
+    def test_tolerance_does_not_confuse_screens(self):
+        vision.shift_tolerance = vision.SHIFT_SEARCH_PX
+        for name in ("leave_en", "leave_zh", "leave_challenge_zh"):
+            self.assertEqual(vision.screen_state(frame(name)), "unknown", name)
+        self.assertEqual(vision.end_reason(frame("result_timeout")), "timeout")
+        self.assertEqual(vision.end_reason(frame("result_line_en")), "line")
+
+
 class StrategyTest(unittest.TestCase):
     def B(self, t, x, y):
         return vision.Ball(t, x, y, vision.RADIUS[t], 0.0)

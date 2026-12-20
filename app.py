@@ -33,7 +33,7 @@ CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 LOG_PATH = os.path.join(APP_DIR, "app_log.txt")
 DEBUG_DIR = os.path.join(APP_DIR, "debug")
 RESULTS_DIR = os.path.join(APP_DIR, "results")
-VERSION = "1.7.2"
+VERSION = "1.7.3"
 APP_NAME = "趣味合合樂輔助器"          # 中文名稱
 APP_NAME_EN = "Merry Merge Assistant"          # 英文名稱＝遊戲英文名（Merry Merge）＋Assistant（12/17 使用者定）
 
@@ -408,8 +408,11 @@ class App:
             return 1
 
     def _device(self):
+        import vision
         if self.is_screen():
+            vision.shift_tolerance = vision.SHIFT_SEARCH_PX     # 手拉的框可能歪幾個像素
             return screen_io.ScreenDevice(self.cfg.get("screen_region"))
+        vision.shift_tolerance = 0
         from adb_io import AdbDevice
         return AdbDevice(self.v_serial.get().strip() or None)
 

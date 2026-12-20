@@ -106,10 +106,31 @@ def _template(name: str) -> List[np.ndarray]:
     return _templates[name]
 
 
+# 圈選畫面模式：手拉的框可能歪幾個像素，樣板比對要容許一點位移（歪 3 像素差異就會從 0 衝到 27，超過門檻）。
+# ADB 畫面一定對得準，維持 0（不多花時間）；app 切到圈選模式時設成 SHIFT_SEARCH_PX。
+SHIFT_SEARCH_PX = 5
+shift_tolerance = 0
+
+
 def region_diff(img: np.ndarray, name: str) -> float:
     x0, y0, x1, y1 = SCREEN_REGIONS[name]
     crop = img[y0:y1, x0:x1].astype(np.float32)
-    return min(float(np.abs(crop - t).mean()) for t in _template(name))
+    best = min(float(np.abs(crop - t).mean()) for t in _template(name))
+    r = shift_tolerance
+    if r <= 0 or best < SCREEN_TOL / 2:
+        return best
+    # 先 2 像素一步粗找，再在最好的位置旁邊逐像素細找
+    H, W = img.shape[:2]
+
+    def at(dx: int, dy: int) -> float:
+        if x0 + dx < 0 or y0 + dy < 0 or x1 + dx > W or y1 + dy > H:
+            return float("inf")
+        c = img[y0 + dy:y1 + dy, x0 + dx:x1 + dx].astype(np.float32)
+        return min(float(np.abs(c - t).mean()) for t in _template(name))
+    cand = [(at(dx, dy), dx, dy) for dx in range(-r, r + 1, 2) for dy in range(-r, r + 1, 2)]
+    _, bx, by = min(cand)
+    fine = min(at(bx + dx, by + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1))
+    return min(best, fine, min(c[0] for c in cand))
 
 
 # 活動主畫面右邊「無限模式」按鈕：解鎖＝黃色、沒解鎖＝灰色（挑戰模式要先拿到 3000 分）。
