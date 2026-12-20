@@ -25,8 +25,11 @@
 - [BlueStacks 5](https://www.bluestacks.com/) 或[雷電模擬器](https://www.ldplayer.tw/)（LDPlayer 9／14），遊戲解析度建議 1280×720（其他 16:9 會自動換算；雷電 1600×900 中英文版遊戲都整局實測過）
 - [Python 3.9 以上](https://www.python.org/downloads/)（安裝時勾選 **Add Python to PATH**）
 
-## 安裝
-1. 在這個頁面按綠色的 **Code → Download ZIP**，解壓縮到任何資料夾（或 `git clone`）。
+## 下載免安裝版（不用裝 Python）
+到 [Releases](https://github.com/bigshop127/Merry-Merge-Assistant/releases/latest) 下載 `MerryMergeAssistant_Chinese.zip`（中文介面）或 `MerryMergeAssistant_English.zip`（英文介面），解壓縮後直接開 exe。設定與紀錄存在 exe 旁邊；按面板上的「檢查更新」會自動換成新版。其餘使用方式一樣。想跑原始碼才需要看下面的安裝。
+
+## 安裝（原始碼版）
+1. 在這個頁面按綠色的 **Code → Download ZIP**按綠色的 **Code → Download ZIP**，解壓縮到任何資料夾（或 `git clone`）。
 2. 對 `tools\launch.ps1` 按右鍵 → **用 PowerShell 執行**。第一次會自動安裝需要的套件（numpy、pillow）。
    - 想放桌面捷徑：建立捷徑，目標填 `powershell -ExecutionPolicy Bypass -WindowStyle Hidden -File "<解壓縮的資料夾>\tools\launch.ps1"`。
    - 也可以直接在資料夾裡執行 `python app.py`。
@@ -124,7 +127,10 @@ It reads the emulator screen, recognises every ball on the board and the “Next
 - [BlueStacks 5](https://www.bluestacks.com/) or [LDPlayer](https://www.ldplayer.net/) (9 / 14), game resolution 1280×720 recommended (other 16:9 sizes are scaled; LDPlayer at 1600×900 fully tested with both the English and Chinese game)
 - [Python 3.9+](https://www.python.org/downloads/) (tick **Add Python to PATH** when installing)
 
-## Install
+## Download the no-install version (no Python needed)
+Get `MerryMergeAssistant_English.zip` (English UI) or `MerryMergeAssistant_Chinese.zip` (Chinese UI) from [Releases](https://github.com/bigshop127/Merry-Merge-Assistant/releases/latest), unzip, and run the exe. Settings and logs are kept next to the exe; the panel's "Check for updates" swaps in new versions. Everything else works the same. You only need the steps below to run from source.
+
+## Install (from source)
 1. Click **Code → Download ZIP** on this page and unzip anywhere (or `git clone`).
 2. Right-click `tools\launch.ps1` → **Run with PowerShell**. The first run installs numpy and pillow.
    - Desktop shortcut target: `powershell -ExecutionPolicy Bypass -WindowStyle Hidden -File "<folder>\tools\launch.ps1"`.

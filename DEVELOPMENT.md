@@ -133,6 +133,9 @@ python -m unittest discover -s tests -v
 - **12/20 v1.7.4 修「球每次都掉在最右邊」**（同台 PC 版）：認球、策略都正常（用使用者截圖跑出 x=761），問題在 `click_at` 放開後**馬上**把游標移回原位（通常在右邊的輔助器面板上），遊戲每格畫面才讀一次滑鼠位置，讀到的是移回去的位置。現在移過去→按下→放開→移回各停 50／60／150 ms（`CLICK_*` 常數）。**是推論、未實機驗證**。
 - **12/20 v1.7.5**：使用者截圖（v1.7.3）證實：點擊特效出現在左邊（點對了），但上面等著放的球停在最右邊——**PC 版的球會跟著滑鼠走**。所以 `ScreenDevice` 點完**不移回游標**（`click_at(restore=False)`；執行中滑鼠本來就被占用），移過去後等 150 ms 讓球滑到位置再按、按住 80 ms。副作用：執行中使用者動滑鼠，球也會跟著動。
 
+## 免安裝 exe（2026-12-20，v1.8.0）
+`tools\build_exe.ps1`（PyInstaller onefile）產出 `dist\MerryMergeAssistant_Chinese.zip`／`_English.zip`（約 31 MB），不給 `-Python` 會在 `%TEMP%\merrymerge-buildenv` 建乾淨 venv。`templates\`（含 `en\`、`ld\`）打包進 exe 內部（`vision._res_dir()`＝`_MEIPASS`），config／log／results 放 exe 旁邊（`i18n.app_dir()`）。語言靠打包時暫時產生的 `_build_lang.py`。檔案必須是 UTF-8 **含 BOM**，否則 Windows PowerShell 5 會讀成亂碼、整支靜默不執行。updater 的 exe 模式抓 Release 的 `_Chinese.zip`／`_English.zip`。離線驗過：兩個 exe 在乾淨資料夾能啟動、寫出 app_log.txt；未實機跑整局。
+
 ## 已知限制／待辦
 - 無限模式「存檔」按鈕的作用、疊到警戒線的結束畫面還沒見過。
 - 新球出現後等 0.2 秒＋沒點到 0.5 秒內重點：12/14 無限模式實機跑過，仍偶爾連續 2 次沒點到（遊戲合成動畫鎖輸入），每次損失約 1 秒。
