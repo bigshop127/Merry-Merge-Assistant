@@ -51,6 +51,7 @@ class VisionTest(unittest.TestCase):
                 "no_energy": "no_energy", "endless_play": "playing"}
         for name, st in want.items():
             self.assertEqual(vision.screen_state(frame(name)), st, name)
+        self.assertEqual(vision.screen_state(frame("line_dialog")), "line_dialog")   # 12/20 無限模式警戒線提示框
         self.assertEqual(vision.screen_state(np.zeros((720, 1280, 3), np.uint8)), "unknown")
 
     def test_english_game_screens(self):

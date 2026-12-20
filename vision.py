@@ -79,6 +79,7 @@ SCREEN_REGIONS: Dict[str, Tuple[int, int, int, int]] = {
     "result_title": (575, 135, 735, 180),    # 結算「挑戰成功」
     "confirm_text": (555, 318, 725, 350),    # 「是否要重開一局？」
     "no_energy_text": (520, 318, 760, 350),  # 無限模式「當前能量不足，無法遊玩！」
+    "line_text": (470, 318, 810, 352),       # 無限模式「物品堆疊超過警戒線，本局結束！」提示框（取消／確定）
     "end_timeout": (455, 245, 850, 285),     # 「計時結束，恭喜你完成本次挑戰！」
     "end_line": (455, 245, 850, 285),        # 「到達警戒線，遊戲結束！」
 }
@@ -185,9 +186,12 @@ def two_button_dialog(img: np.ndarray) -> bool:
 
 def screen_state(img: np.ndarray) -> str:
     """'menu'（活動主畫面）／'playing'（遊戲中）／'result'（結算）／'confirm'（是否要重開一局）／
-    'no_energy'（無限模式「能量不足」框）／'unknown'"""
+    'no_energy'（無限模式「能量不足」框）／'line_dialog'（無限模式「超過警戒線，本局結束」框）／'unknown'"""
     # 兩種藍色對話框外框一樣、只差那行字（彼此差 26–27），所以用較嚴的門檻、取比較像的那個
     ne, cf = region_diff(img, "no_energy_text"), region_diff(img, "confirm_text")
+    ln = region_diff(img, "line_text")
+    if ln < DIALOG_TOL and ln < min(ne, cf):
+        return "line_dialog"
     if min(ne, cf) < DIALOG_TOL:
         return "no_energy" if ne <= cf else "confirm"
     if region_diff(img, "result_title") < SCREEN_TOL:

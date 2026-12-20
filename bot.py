@@ -362,6 +362,13 @@ class Bot:
                 self.sleep(1.0)
                 return "no_energy"
 
+            if st == "line_dialog":
+                # 無限模式疊到警戒線：「本局結束！」按確定（取消只會回到快滿的棋盤）；之後的結算由 result 處理
+                self.log(tr("堆疊超過警戒線，按「確定」結束這一局。", "Stack passed the warning line; tapping OK to end this game."))
+                self.tap(*TAP_CONFIRM, "line_dialog_ok")
+                self.sleep(2.0)
+                continue
+
             if st == "confirm":
                 if self.status.games_done >= self.games:
                     return "done"

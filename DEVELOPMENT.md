@@ -136,6 +136,10 @@ python -m unittest discover -s tests -v
 ## 免安裝 exe（2026-12-20，v1.8.0）
 `tools\build_exe.ps1`（PyInstaller onefile）產出 `dist\MerryMergeAssistant_Chinese.zip`／`_English.zip`（約 31 MB），不給 `-Python` 會在 `%TEMP%\merrymerge-buildenv` 建乾淨 venv。`templates\`（含 `en\`、`ld\`）打包進 exe 內部（`vision._res_dir()`＝`_MEIPASS`），config／log／results 放 exe 旁邊（`i18n.app_dir()`）。語言靠打包時暫時產生的 `_build_lang.py`。檔案必須是 UTF-8 **含 BOM**，否則 Windows PowerShell 5 會讀成亂碼、整支靜默不執行。updater 的 exe 模式抓 Release 的 `_Chinese.zip`／`_English.zip`。離線驗過：兩個 exe 在乾淨資料夾能啟動、寫出 app_log.txt；未實機跑整局。
 
+## 12/20 BlueStacks「2」實機（v1.8.0／v1.8.2）
+- 挑戰模式 4 局（中文版遊戲、1600×900）：170／153／174／176 顆，都撐到時間到、沒有疊到警戒線；已讀的兩局分數 5779（115 次合成）、6027（126 次合成）。v1.5.1 後期保守邏輯有效。
+- 無限模式一進去就遇到新提示框「物品堆疊超過警戒線，本局結束！」（取消／確定，分數 11224、118 次合成）：v1.8.1 之前認不出而停手。v1.8.2 加 `line_dialog` 狀態（`templates/line_text.png`），按「確定」結束這局，之後的結算畫面照舊處理。只有繁中樣板；**確定後的畫面尚未實機看過**（測試途中使用者回頭用模擬器 2，已停手）。
+
 ## 已知限制／待辦
 - 無限模式「存檔」按鈕的作用、疊到警戒線的結束畫面還沒見過。
 - 新球出現後等 0.2 秒＋沒點到 0.5 秒內重點：12/14 無限模式實機跑過，仍偶爾連續 2 次沒點到（遊戲合成動畫鎖輸入），每次損失約 1 秒。
